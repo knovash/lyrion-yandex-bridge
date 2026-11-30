@@ -29,6 +29,35 @@ sub prefs {
 	return ($prefs, qw(autorun javapath port bind opts));
 }
 
+# Карта комната -> {remote, btrun} по рутованным станциям из data/stations.json
+# (тот же файл, что читает страница /stations клиента). Файл отсутствует/битый —
+# пустая карта: строки Player rooms просто без блока пульта (не фейлят страницу).
+sub _stationsByRoom {
+	my %byroom;
+	my $file = eval { catfile(Plugins::LyrionYandexBridge::ClientProcess::dataDir(), 'data', 'stations.json') };
+	return %byroom unless $file && -f $file;
+	my $js = eval {
+		open my $fh, '<', $file or die $!;
+		local $/;
+		my $raw = <$fh>;
+		close $fh;
+		JSON::XS::decode_json($raw);
+	};
+	return %byroom unless $js && ref $js eq 'HASH' && ref $js->{'stations'} eq 'ARRAY';
+	for my $st (@{$js->{'stations'}}) {
+		next unless ref $st eq 'HASH';
+		my $room = $st->{'room'} || '';
+		next if $room eq '';
+		my $bt = ref $st->{'services'} eq 'HASH' && ref $st->{'services'}->{'bt'} eq 'HASH'
+			? $st->{'services'}->{'bt'} : {};
+		$byroom{$room} = {
+			'remote' => $st->{'btNames'} || '',
+			'btrun'  => ($bt->{'run'} ? 1 : 0),
+		};
+	}
+	return %byroom;
+}
+
 # запросить у клиента JSON-сводку (GET /status.json) и собрать строки для шаблона.
 # надписи - ТОЛЬКО английские литералы (латиница не зависит от перекодировок LMS);
 # русские данные (имена, комнаты) приходят из JSON клиента и отображаются корректно.
@@ -52,11 +81,18 @@ sub _clientStatus {
 	# что и «Music devices in Yandex»). alice: Яндекс-колонки в комнате (модель + имя).
 	my %alicebyroom = %{ $d->{'aliceByRoom'} || {} };
 	my @yandexmusic = @{$d->{'musicYandex'} || []};
+
+	# Рутованные станции (data/stations.json клиента): комната -> пульты.
+	# rooted: в комнате есть рутованная Яндекс-колонка (управление пультом возможно);
+	# remote: имена BT-пультов станции (G20S PRO и т.п.); btrun: слушатель пульта жив.
+	my %btbyroom = _stationsByRoom();
+
 	my @roomsel;
 	for my $p (@{$d->{'players'} || []}) {
 		my $room = defined $p->{'room'} ? $p->{'room'} : '';
 		my @rooms = @{$d->{'rooms'} || []};
 		unshift @rooms, $room if $room ne '' && !grep { $_ eq $room } @rooms;
+		my $bt = $room ne '' ? $btbyroom{$room} : undef;
 		push @roomsel, {
 			'name'      => $p->{'name'} || '',
 			'room'      => $room,
@@ -65,6 +101,9 @@ sub _clientStatus {
 			'buttons'   => ($p->{'createButtons'} ? 1 : 0),
 			'alice'     => ($room ne '' && $alicebyroom{$room})
 				? join(', ', @{$alicebyroom{$room}}) : '',
+			'rooted'    => ($bt ? 1 : 0),
+			'remote'    => ($bt ? $bt->{'remote'} : ''),
+			'btrun'     => ($bt ? $bt->{'btrun'} : 0),
 		};
 	}
 	$st{'roomselects'} = \@roomsel;

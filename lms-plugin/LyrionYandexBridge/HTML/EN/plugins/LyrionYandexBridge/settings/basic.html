@@ -67,7 +67,14 @@
 			[% END %]
 			&nbsp;&nbsp;<label><input type="checkbox" name="lybbtn_[% rs.name %]"[% IF rs.buttons %] checked[% END %]> Create buttons</label>
 			[% IF rs.room != '' && rs.alice %]
-				&nbsp;<i>Alice: [% rs.alice %]</i>
+				&nbsp;<i>Alice: [% rs.alice %][% IF rs.rooted %] (root)[% END %]</i>
+			[% END %]
+			[% IF rs.rooted %]
+				[% IF rs.remote %]
+					&nbsp;<i>remote: [% rs.remote %][% IF !rs.btrun %] <span style="color:orange">not connected</span>[% END %]</i>
+				[% ELSE %]
+					&nbsp;<a href="[% weburl %]/stations" target="lybst"><button type="button">Connect remote</button></a>
+				[% END %]
 			[% END %]
 			</td></tr>
 		[% END %]
