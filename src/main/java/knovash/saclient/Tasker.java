@@ -190,14 +190,16 @@ public class Tasker {
 
         Comparator<Player> byTitle = Comparator.comparing(player -> player.title, Comparator.nullsLast(Comparator.naturalOrder()));
 
-        String playing = lmsPlayers.players.stream() // Играющие плееры
+        String playing = lmsPlayers.players.stream() // Играющие плееры (скрытые из Tasker не показываем)
+                .filter(p -> !p.taskerHide)
                 .filter(p -> p.playing)
                 .sorted(byTitle)
                 .map(formatter)
                 .collect(Collectors.joining(","));
         if (playing.isEmpty()) playing = "all players stop";
 
-        String notPlaying = lmsPlayers.players.stream() // Неиграющие плееры
+        String notPlaying = lmsPlayers.players.stream() // Неиграющие плееры (скрытые из Tasker не показываем)
+                .filter(p -> !p.taskerHide)
                 .filter(p -> !p.playing)
                 .sorted(byTitle)
                 .map(formatter)
@@ -214,7 +216,9 @@ public class Tasker {
         log.info(start);
         lmsPlayers.syncgroups();
         List<String> iconsNames = new ArrayList<>(Yandex.rooms);
-        iconsNames.addAll(lmsPlayers.players.stream().map(p -> p.name).collect(Collectors.toList()));
+        iconsNames.addAll(lmsPlayers.players.stream()
+                .filter(p -> !p.taskerHide) // скрытые из Tasker не попадают в виджеты иконок
+                .map(p -> p.name).collect(Collectors.toList()));
         List<String> modes = new ArrayList<>();
         List<String> syncs = new ArrayList<>();
         List<String> separates = new ArrayList<>();

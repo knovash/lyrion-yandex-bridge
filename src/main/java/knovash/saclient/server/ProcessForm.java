@@ -94,6 +94,16 @@ public class ProcessForm {
                     lmsPlayers.playerButtonsSet((HashMap<String, String>) bodyMap);
                     context.setRedirect("/players");
                     break;
+                case "player_taskerhide_set":
+                    lmsPlayers.playerTaskerHideSet((HashMap<String, String>) bodyMap);
+                    context.setRedirect("/players");
+                    break;
+                case "players_refresh":
+                    // «Refresh LMS players» со страницы плагина LMS: перечитать
+                    // список плееров из LMS прямо сейчас (не ждать таймера)
+                    lmsPlayers.updatePlayers();
+                    context.setRedirect("/players");
+                    break;
                 case player_save:
                     lmsPlayers.playerSave((HashMap<String, String>) bodyMap);
                     context.setRedirect("/players");

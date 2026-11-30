@@ -69,6 +69,7 @@ public class StatusJson {
                 pn.put("room", p.room == null ? "" : p.room);
                 pn.put("connected", p.connected);
                 pn.put("createButtons", p.createButtons);
+                pn.put("taskerHide", p.taskerHide);
             }
         }
 

@@ -99,6 +99,7 @@ sub _clientStatus {
 			'options'   => \@rooms,
 			'inyandex'  => ($room ne '' && grep { $_ eq $room } @yandexmusic) ? 1 : 0,
 			'buttons'   => ($p->{'createButtons'} ? 1 : 0),
+			'hidden'    => ($p->{'taskerHide'} ? 1 : 0),
 			'alice'     => ($room ne '' && $alicebyroom{$room})
 				? join(', ', @{$alicebyroom{$room}}) : '',
 			'rooted'    => ($bt ? 1 : 0),
@@ -346,30 +347,17 @@ sub handler {
 		# после Restart/Reset клиент грузится — запросы к нему всё равно таймаутятся
 		# и лишь блокируют рендер страницы; комнаты и refresh применяем только при обычном Apply
 		unless ($paramRef->{'restart'} || $paramRef->{'resetclient'}) {
-		# удаление плеера кнопкой Remove в блоке Player rooms: submit-кнопки lybdel_<player>
-		# передают имя плеера в ИМЕНИ параметра. Шлём клиенту action=player_remove — то же,
-		# что кнопка «Удалить» на странице /players клиента (плеер вернётся сам, только когда
-		# реально появится в LMS: offline-записи скипаются фиксом от 19.10).
-		my %deleted;
-		{
+		# кнопка «Refresh LMS players» (блок Player rooms): немедленно перечитать
+		# список плееров из LMS на клиенте (action=players_refresh), страница
+		# перерисуется уже с актуальным списком.
+		if ($paramRef->{'lybrefresh'}) {
 			my $port = $prefs->get('port') || 8888;
-			my $ua   = LWP::UserAgent->new(timeout => 8);
-			for my $k (sort keys %$paramRef) {
-				next unless $k =~ /^lybdel_(.+)$/;
-				my $player = $1;
-				next if $player eq '';
-				# имя из HTML-формы приходит байтами UTF-8 (LMS), из JSON — wide-строкой:
-				# LWP для кодирования формы нужны байты
-				my $playerBytes = Encode::is_utf8($player) ? encode('UTF-8', $player) : $player;
-				my $r = eval { $ua->post("http://127.0.0.1:$port/form", {
-					'action'            => 'player_remove',
-					'player_name_value' => $playerBytes,
-				}) };
-				# клиент на успех отвечает 302-редиректом — это норма, не «fail»
-				my $ok = $r && ($r->is_success || $r->is_redirect);
-				$log->info("player remove from settings page: $player (" . ($ok ? 'ok' : 'fail') . ")");
-				$deleted{$player} = 1;
-			}
+			my $ua   = LWP::UserAgent->new(timeout => 20);
+			my $r = eval { $ua->post("http://127.0.0.1:$port/form", {
+				'action' => 'players_refresh',
+			}) };
+			my $ok = $r && ($r->is_success || $r->is_redirect);
+			$log->info("players refresh from settings page (" . ($ok ? 'ok' : 'fail') . ")");
 		}
 
 		# комнаты плееров: селекты lybroom_<player> отправляем клиенту (только изменившиеся;
@@ -379,11 +367,31 @@ sub handler {
 			my $ua = LWP::UserAgent->new(timeout => 8);
 			my $cur = eval { JSON::XS::decode_json($ua->get("http://127.0.0.1:$port/status.json")->decoded_content) } || {};
 			my %curroom = map { ($_->{'name'} || '') => ($_->{'room'} || '') } @{ $cur->{'players'} || [] };
+
+			# чекбоксы «Hide in Tasker» lybhide_<player>: плеер НЕ удаляется — только
+			# исключается из JSON для виджетов Tasker (Refresh). В форме приходят только
+			# включённые; сравниваем с текущим значением из status.json и шлём изменившиеся.
+			for my $p (@{ $cur->{'players'} || [] }) {
+				my $player = $p->{'name'} || '';
+				next if $player eq '';
+				my $curhide = $p->{'taskerHide'} ? 1 : 0;
+				my $newhide = $paramRef->{"lybhide_$player"} ? 1 : 0;
+				next if $curhide == $newhide; # не изменился
+				my $playerBytes = Encode::is_utf8($player) ? encode('UTF-8', $player) : $player;
+				my $r = eval { $ua->post("http://127.0.0.1:$port/form", {
+					'action'                  => 'player_taskerhide_set',
+					'player_name_value'       => $playerBytes,
+					'player_taskerhide_value' => $newhide,
+				}) };
+				my $ok = $r && ($r->is_success || $r->is_redirect);
+				$log->info("player taskerhide from settings page: $player -> $newhide ("
+					. ($ok ? 'ok' : 'fail') . ")");
+			}
+
 			for my $k (sort keys %$paramRef) {
 				# матчить надо ВНУТРИ цикла: $1 из блока grep снаружи не живёт (динамический скоуп)
 				next unless $k =~ /^lybroom_(.+)$/;
 				my ($player, $room) = ($1, $paramRef->{$k} // '');
-				next if $deleted{$player}; # плеер удалён кнопкой Remove в этом же запросе
 				# пустое значение = снять комнату с плеера (пункт «—» в селекте) — отправляем и его;
 				# пропускаем только если значение не изменилось
 				next if !defined $room || ($curroom{$player} // "\x00") eq $room;
@@ -405,7 +413,7 @@ sub handler {
 			# у которых было createButtons=1, а чекбокса в запросе нет — выключаем (0).
 			for my $p (@{ $cur->{'players'} || [] }) {
 				my $player = $p->{'name'} || '';
-				next if $player eq '' || $deleted{$player};
+				next if $player eq '';
 				my $curbtn = $p->{'createButtons'} ? 1 : 0;
 				my $newbtn = $paramRef->{"lybbtn_$player"} ? 1 : 0;
 				next if $curbtn == $newbtn; # не изменился

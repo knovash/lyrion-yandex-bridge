@@ -50,6 +50,7 @@
 
 	[% IF status && status.roomselects %]
 	[% WRAPPER setting title="PLUGIN_LYRION_YANDEX_BRIDGE_ROOMS" desc="PLUGIN_LYRION_YANDEX_BRIDGE_ROOMS_DESC" %]
+		<div style="margin-bottom:6px"><input type="submit" name="lybrefresh" value="Refresh LMS players"></div>
 		<table style="width:100%">
 		[% FOREACH rs IN status.roomselects %]
 			<tr><td style="width:28%; padding:2px 6px; vertical-align:top;"><b>[% rs.name %]</b></td><td style="padding:2px 6px;">
@@ -59,22 +60,25 @@
 					<option value="[% r %]"[% IF r == rs.room %] selected[% END %]>[% r %]</option>
 				[% END %]
 			</select>
-			&nbsp;&nbsp;<input type="submit" name="lybdel_[% rs.name %]" value="[% "PLUGIN_LYRION_YANDEX_BRIDGE_PLAYERREMOVE" | string %]" onclick="return confirm('[% "PLUGIN_LYRION_YANDEX_BRIDGE_PLAYERREMOVE_CONFIRM" | string %]')">
 			[% IF rs.inyandex %]
 				&nbsp;<span style="color:green">in Yandex</span>
 			[% ELSIF rs.room != '' %]
 				&nbsp;<span style="color:red">not connected - update devices in Yandex Smart Home</span>
 			[% END %]
 			&nbsp;&nbsp;<label><input type="checkbox" name="lybbtn_[% rs.name %]"[% IF rs.buttons %] checked[% END %]> Create buttons</label>
+			&nbsp;&nbsp;<label><input type="checkbox" name="lybhide_[% rs.name %]"[% IF rs.hidden %] checked[% END %]> Hide in Tasker</label>
 			[% IF rs.room != '' && rs.alice %]
-				&nbsp;<i>Alice: [% rs.alice %][% IF rs.rooted %] (root)[% END %]</i>
+				&nbsp;<i><b>Alice:</b> [% rs.alice %][% IF rs.rooted %] (root)[% END %]</i>
 			[% END %]
 			[% IF rs.rooted %]
 				[% IF rs.remote %]
-					&nbsp;<i>remote: [% rs.remote %][% IF !rs.btrun %] <span style="color:orange">not connected</span>[% END %]</i>
+					&nbsp;<i><b>remote:</b> [% rs.remote %][% IF !rs.btrun %] <span style="color:orange">not connected</span>[% END %]</i>
 				[% ELSE %]
 					&nbsp;<a href="[% weburl %]/stations" target="lybst"><button type="button">Connect remote</button></a>
 				[% END %]
+			[% END %]
+			[% IF rs.hidden %]
+				&nbsp;<span style="color:#888">hidden from Tasker widget</span>
 			[% END %]
 			</td></tr>
 		[% END %]

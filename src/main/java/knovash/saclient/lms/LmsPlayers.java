@@ -374,6 +374,25 @@ public class LmsPlayers {
                 .collect(Collectors.toList());
     }
 
+    // установка флага «Hide in Tasker» (страница плагина LMS): плеер исключается
+    // из JSON для виджетов Tasker (Refresh), но остаётся в списке плееров и в УДЯ.
+    public String playerTaskerHideSet(HashMap<String, String> parameters) {
+        log.info(line);
+        String playerName = parameters.getOrDefault(player_name_value, "null");
+        String value = parameters.getOrDefault("player_taskerhide_value", "0");
+        Player player = this.playerByName(playerName);
+        if (playerName.equals("null") || player == null) {
+            log.info("ERROR PLAYER NOT FOUND: " + playerName);
+            return "NULL";
+        }
+        player.taskerHide = "1".equals(value) || "true".equalsIgnoreCase(value);
+        log.info("PLAYER TASKER HIDE SET: " + playerName + " -> " + player.taskerHide);
+        write();
+        log.info("FINISH PLAYER TASKER HIDE SET");
+        log.info(line);
+        return "OK";
+    }
+
     public String playerSave(HashMap<String, String> parameters) {
         log.info(line);
 

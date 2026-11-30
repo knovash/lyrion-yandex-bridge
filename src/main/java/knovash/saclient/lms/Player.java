@@ -35,6 +35,10 @@ public class Player {
     public String room;
     // создавать устройства-действия (кнопки УДЯ) для комнаты этого плеера
     public boolean createButtons = true;
+    // исключить плеер из JSON для виджетов Tasker (Refresh): «Hide in Tasker»
+    // на странице плагина LMS; плеер остаётся на странице и в УДЯ — только не
+    // показывается в виджете плееров на телефоне
+    public boolean taskerHide = false;
     // переменные настройки плеера
     public Integer volume_step;
     public Integer volume_low;
