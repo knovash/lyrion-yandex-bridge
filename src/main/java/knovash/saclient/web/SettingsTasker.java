@@ -134,6 +134,32 @@ public class SettingsTasker extends SettingsBase {
         return Arrays.asList(KeyString.values());
     }
 
+    // IP и Port НЕ редактируются с веба: их присылает сам Tasker при каждом
+    // обновлении виджетов (POST /cmd action=tasker_ip {"ip":...,"port":...}),
+    // taskerIpSet() сохраняет их в конфиг. В форме — только инфо-строка.
+    @Override
+    protected List<? extends StringKey> getFormStringKeys() {
+        return new ArrayList<>();
+    }
+
+    @Override
+    protected String getExtraFieldsHtml() {
+        String ip = KeyString.TASKER_STRING_IP.value;
+        String port = KeyString.TASKER_STRING_PORT.value;
+        String info = (ip == null || ip.isEmpty()) ? "ещё не сообщал (ожидание первого обновления виджетов)"
+                : ip + ":" + port + " (сообщается автоматически при каждом обновлении виджетов)";
+        return "<fieldset><legend><b>Tasker (IP:Port)</b></legend>"
+                + escapeHtmlStatic(info)
+                + "<br><span style=\"font-size:0.8em;color:gray;\">Tasker сам присылает адрес через action=tasker_ip при каждом запросе рефреша виджетов</span>"
+                + "</fieldset><br>";
+    }
+
+    private static String escapeHtmlStatic(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("\"", "&quot;")
+                .replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     // ---------- Заголовки страницы ----------
     @Override
     protected String getPageTitle() {

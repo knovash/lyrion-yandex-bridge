@@ -148,6 +148,19 @@ public abstract class SettingsBase {
         return pageOuter(innerHtml, getPageTitle(), getPageHeader());
     }
 
+    /* Ключи строк, показываемые В ФОРМЕ (ввод). По умолчанию все getStringKeys().
+     * Переопределяется, когда поле должно сохраняться/жить в конфиге, но не редактироваться
+     * с веба (например, IP:Port Tasker — их присылает сам Tasker через action=tasker_ip). */
+    protected List<? extends StringKey> getFormStringKeys() {
+        return getStringKeys();
+    }
+
+    /* Дополнительный HTML в конце формы (перед кнопкой «Сохранить все») —
+     * например, информативные строки вместо убранных полей ввода. */
+    protected String getExtraFieldsHtml() {
+        return "";
+    }
+
     private String renderForm() {
         StringBuilder fields = new StringBuilder();
 
@@ -173,8 +186,8 @@ public abstract class SettingsBase {
                     .append("</fieldset><br>");
         }
 
-        // Строковые настройки
-        for (StringKey key : getStringKeys()) {
+        // Строковые настройки (только те, что редактируются с веба)
+        for (StringKey key : getFormStringKeys()) {
             fields.append("<fieldset>")
                     .append("<legend><b>").append(escapeHtml(key.getDescription())).append("</b></legend>")
                     .append("<input type=\"text\" name=\"").append(key.name())
@@ -182,6 +195,8 @@ public abstract class SettingsBase {
                     .append(" <span style=\"font-size:0.8em;color:gray;\">").append(key.name()).append("</span>")
                     .append("</fieldset><br>");
         }
+
+        fields.append(getExtraFieldsHtml());
 
         return "<form method='POST' action='/form'>" +
                 fields.toString() +
@@ -217,7 +232,7 @@ public abstract class SettingsBase {
                 }
             }
         }
-        for (StringKey key : getStringKeys()) {
+        for (StringKey key : getFormStringKeys()) {
             String val = params.get(key.name());
             if (val != null) {
                 key.setValue(val.trim());
