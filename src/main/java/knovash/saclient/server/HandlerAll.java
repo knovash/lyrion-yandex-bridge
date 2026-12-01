@@ -104,8 +104,6 @@ public class HandlerAll implements HttpHandler {
                 return PageIndex.action(context);
             case "/players":
                 return PagePlayers.action(context);
-            case "/players2": // «Настройки плееров» — копия «Настройки плееров и комнат» (потом переделаем)
-                return PagePlayers.action(context);
             case "/settings":
                 return settings.action(context);
             case "/settings_buttons":
