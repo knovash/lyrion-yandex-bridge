@@ -51,7 +51,6 @@ public class PageIndex {
         String pageInner = statusBar() +
                 "<p><a href=/auth target=\"_blank\" rel=\"noopener noreferrer\">Авторизация в Яндекс</a></p>" +
                 "<p><a href=/auth_spotify target=\"_blank\" rel=\"noopener noreferrer\">Авторизация в Spotify</a></p>" +
-                "<p><a href=/settings_lms>Настройки LMS</a></p>" +
                 "<p><a href=/players>Настройки плееров и комнат</a></p>" +
                 "<p><a href=/players2>Настройки плееров</a></p>" +
                 "<p><a href=/settings>Настройки</a></p>" +

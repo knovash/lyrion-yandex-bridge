@@ -29,7 +29,6 @@ import java.nio.charset.StandardCharsets;
 
 import static knovash.saclient.web.Settings.settings;
 import static knovash.saclient.web.SettingsButtons.settingsButtons;
-import static knovash.saclient.web.SettingsLms.settingsLms;
 import static knovash.saclient.web.SettingsTasker.settingsTasker;
 import static knovash.saclient.web.SettingsVoice.settingsVoice;
 
@@ -111,8 +110,6 @@ public class HandlerAll implements HttpHandler {
                 return settings.action(context);
             case "/settings_buttons":
                 return settingsButtons.action(context);
-            case "/settings_lms":
-                return settingsLms.action(context);
             case "/settings_tasker":
                 return settingsTasker.action(context);
             case "/settings_voice":

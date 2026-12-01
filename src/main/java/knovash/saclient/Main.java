@@ -52,7 +52,6 @@ public class Main {
         // настройки из data/*.properties
         knovash.saclient.web.Settings.settings.loadFromFile();
         knovash.saclient.web.SettingsButtons.settingsButtons.loadFromFile();
-        knovash.saclient.web.SettingsLms.settingsLms.loadFromFile();
         knovash.saclient.web.SettingsTasker.settingsTasker.loadFromFile();
         knovash.saclient.web.SettingsVoice.settingsVoice.loadFromFile();
 

@@ -15,7 +15,6 @@ import static knovash.saclient.Main.*;
 import static knovash.saclient.web.PagePlayers.*;
 import static knovash.saclient.web.Settings.settings;
 import static knovash.saclient.web.SettingsButtons.settingsButtons;
-import static knovash.saclient.web.SettingsLms.settingsLms;
 import static knovash.saclient.web.SettingsTasker.settingsTasker;
 import static knovash.saclient.web.SettingsVoice.settingsVoice;
 
@@ -36,9 +35,6 @@ public class ProcessForm {
                     break;
                 case "settings_buttons_save":
                     settingsButtons.handleSaveAll(context);
-                    break;
-                case "settings_lms_save":
-                    settingsLms.handleSaveAll(context);
                     break;
                 case "settings_tasker_save":
                     settingsTasker.handleSaveAll(context);
