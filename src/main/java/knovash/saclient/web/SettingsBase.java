@@ -24,6 +24,10 @@ public abstract class SettingsBase {
         boolean getValue();
         void setValue(boolean value);
         String getDescription();
+        /** Скрыть с веб-страницы: значение живёт только в коде/файле (заглушка закрытой фичи). */
+        default boolean isHidden() { return false; }
+        /** Показывать неактивной (серой): мёртвая/замороженная настройка, код не трогаем. */
+        default boolean isDisabled() { return false; }
     }
 
     public interface ValueKey {
@@ -31,6 +35,10 @@ public abstract class SettingsBase {
         int getValue();
         void setValue(int value);
         String getDescription();
+        /** Скрыть с веб-страницы (см. ToggleKey.isHidden). */
+        default boolean isHidden() { return false; }
+        /** Показывать неактивной (серой) (см. ToggleKey.isDisabled). */
+        default boolean isDisabled() { return false; }
     }
 
     public interface StringKey {
@@ -38,6 +46,10 @@ public abstract class SettingsBase {
         String getValue();
         void setValue(String value);
         String getDescription();
+        /** Скрыть с веб-страницы (см. ToggleKey.isHidden). */
+        default boolean isHidden() { return false; }
+        /** Показывать неактивной (серой) (см. ToggleKey.isDisabled). */
+        default boolean isDisabled() { return false; }
     }
 
     // ---- Дефолтные методы для получения ключей (можно переопределить в наследниках) ----
@@ -166,9 +178,13 @@ public abstract class SettingsBase {
 
         // Булевы переключатели
         for (ToggleKey key : getToggleKeys()) {
-            fields.append("<fieldset>")
-                    .append("<legend><b>").append(escapeHtml(key.getDescription())).append("</b></legend>")
-                    .append("<select name=\"").append(key.name()).append("\" required>")
+            if (key.isHidden()) continue;
+            String dis = key.isDisabled() ? " disabled" : "";
+            String style = key.isDisabled() ? " style='opacity:0.5'" : "";
+            String note = key.isDisabled() ? " <i style='font-size:0.8em;color:gray;'>(не активно)</i>" : "";
+            fields.append("<fieldset" + style + ">")
+                    .append("<legend><b>").append(escapeHtml(key.getDescription())).append(note).append("</b></legend>")
+                    .append("<select name=\"").append(key.name()).append("\" required").append(dis).append(">")
                     .append("<option value=\"true\" ").append(key.getValue() ? "selected" : "").append(">вкл</option>")
                     .append("<option value=\"false\" ").append(!key.getValue() ? "selected" : "").append(">выкл</option>")
                     .append("</select> ")
@@ -178,20 +194,28 @@ public abstract class SettingsBase {
 
         // Числовые настройки
         for (ValueKey key : getValueKeys()) {
-            fields.append("<fieldset>")
-                    .append("<legend><b>").append(escapeHtml(key.getDescription())).append("</b></legend>")
+            if (key.isHidden()) continue;
+            String dis = key.isDisabled() ? " disabled" : "";
+            String style = key.isDisabled() ? " style='opacity:0.5'" : "";
+            String note = key.isDisabled() ? " <i style='font-size:0.8em;color:gray;'>(не активно)</i>" : "";
+            fields.append("<fieldset" + style + ">")
+                    .append("<legend><b>").append(escapeHtml(key.getDescription())).append(note).append("</b></legend>")
                     .append("<input type=\"number\" name=\"").append(key.name())
-                    .append("\" value=\"").append(key.getValue()).append("\" required>")
+                    .append("\" value=\"").append(key.getValue()).append("\" required").append(dis).append(">")
                     .append(" <span style=\"font-size:0.8em;color:gray;\">").append(key.name()).append("</span>")
                     .append("</fieldset><br>");
         }
 
         // Строковые настройки (только те, что редактируются с веба)
         for (StringKey key : getFormStringKeys()) {
-            fields.append("<fieldset>")
-                    .append("<legend><b>").append(escapeHtml(key.getDescription())).append("</b></legend>")
+            if (key.isHidden()) continue;
+            String dis = key.isDisabled() ? " disabled" : "";
+            String style = key.isDisabled() ? " style='opacity:0.5'" : "";
+            String note = key.isDisabled() ? " <i style='font-size:0.8em;color:gray;'>(не активно)</i>" : "";
+            fields.append("<fieldset" + style + ">")
+                    .append("<legend><b>").append(escapeHtml(key.getDescription())).append(note).append("</b></legend>")
                     .append("<input type=\"text\" name=\"").append(key.name())
-                    .append("\" value=\"").append(escapeHtml(key.getValue())).append("\" required>")
+                    .append("\" value=\"").append(escapeHtml(key.getValue())).append("\" required").append(dis).append(">")
                     .append(" <span style=\"font-size:0.8em;color:gray;\">").append(key.name()).append("</span>")
                     .append("</fieldset><br>");
         }

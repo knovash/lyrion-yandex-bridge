@@ -23,15 +23,31 @@ public class SettingsTasker extends SettingsBase {
     public enum KeyToggle implements ToggleKey {
         TASKER_TOGGLE_REFRESH(true, "Отправлять запрос в Tasker для обновления виджетов после каждого действия"),
         TASKER_ADD_PLAYER_NAME(false, "Добавлять имя плеера к комнате (Гостиная - HomePod)"),
-        TASKER_TOGGLE_SELECT_WIDGET(true, "При обновлении выбирать плеер на который была последняя команда");
+        // 01.12: мёртвая — в коде не читается нигде (греп по всему src).
+        // Веб: серая неактивная; удалить при следующей чистке кода.
+        TASKER_TOGGLE_SELECT_WIDGET(true, "При обновлении выбирать плеер на который была последняя команда", false, true);
 
         public final String description;
         public volatile boolean value;
+        public final boolean hidden;
+        public final boolean disabled;
 
         KeyToggle(boolean value, String description) {
+            this(value, description, false, false);
+        }
+
+        KeyToggle(boolean value, String description, boolean hidden, boolean disabled) {
             this.description = description;
             this.value = value;
+            this.hidden = hidden;
+            this.disabled = disabled;
         }
+
+        @Override
+        public boolean isHidden() { return hidden; }
+
+        @Override
+        public boolean isDisabled() { return disabled; }
 
         @Override
         public boolean getValue() {
@@ -50,32 +66,11 @@ public class SettingsTasker extends SettingsBase {
     }
 
     // ---------- Числовые настройки ----------
-    public enum KeyValue implements ValueKey {
-        TASKER_VALUE_LINES(3, "Количество строк виджета плейлиста");
-
-        public final String description;
-        public volatile Integer value;
-
-        KeyValue(Integer value, String description) {
-            this.description = description;
-            this.value = value;
-        }
-
-        @Override
-        public int getValue() {
-            return value;
-        }
-
-        @Override
-        public void setValue(int value) {
-            this.value = value;
-        }
-
-        @Override
-        public String getDescription() {
-            return description;
-        }
-    }
+    // 01.12: enum KeyValue с TASKER_VALUE_LINES УДАЛЁН по указанию владельца —
+    // настройка-призрак: количеством строк виджета плейлиста управляет сам
+    // Tasker-виджет (шлёт N в каждом /cmd?action=get_refresh_json&value=N),
+    // значение никогда не читалось кодом. Строка TASKER_VALUE_LINES в
+    // data/settings_tasker.properties станций останется — она игнорируется.
 
     // ---------- Строковые настройки ----------
     public enum KeyString implements StringKey {
@@ -123,11 +118,6 @@ public class SettingsTasker extends SettingsBase {
         return Arrays.asList(KeyToggle.values());
     }
 
-    @Override
-    protected List<? extends ValueKey> getValueKeys() {
-        //return Arrays.asList(KeyValue.values());
-        return new ArrayList<>();
-    }
 
     @Override
     protected List<? extends StringKey> getStringKeys() {

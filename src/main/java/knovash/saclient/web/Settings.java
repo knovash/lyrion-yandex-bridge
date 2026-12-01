@@ -16,23 +16,45 @@ public class Settings extends SettingsBase {
     public enum KeyToggle implements ToggleKey {
         TOGGLE_WAKE(true, "Ожидание пробуждения колонки перед воспроизведением (вкл)"),
         TOGGLE_EXPIRED_ALWAYS(false, "Всегда будить плеер, считать время просроченным (откл)"),
-        TOGGLE_YANDEX_REFRESH(true, "Отправлять в Яндекс состояния устройств после каждого действия (вкл)"),
-        TOGGLE_SCHEDULER_YANDEX_UPDATE_DEVICES(true, "Периодически отправлять состояние устройств в Яндекс (вкл)"),
+        // 01.12 (владелец): настройки пуша состояний СКРЫТЫ с веба — фича закрыта
+        // 05.11 (облако не раздаёт dev-токен навыка). Код-заглушка остаётся;
+        // НЕ включать без прямого указания владельца (CLINE.md). Яндекс
+        // предупреждает: callback/state скоро станет обязательным — изучить
+        // официальный путь (бэклог).
+        TOGGLE_YANDEX_REFRESH(true, "Отправлять в Яндекс состояния устройств после каждого действия (вкл)", true, false),
+        TOGGLE_SCHEDULER_YANDEX_UPDATE_DEVICES(true, "Периодически отправлять состояние устройств в Яндекс (вкл)", true, false),
         // 05.11: МАСТЕР-выключатель пуша состояний в Яндекс (callback/state, dev-токен навыка).
         // По умолчанию ОТКЛ: токен разработчика больше не раздаётся облаком. Для возврата
         // фичи: включить тумблер + вписать yandexSkillTokenDeveloper в config.json
         // (или вернуть раздачу в sa_server).
-        TOGGLE_YANDEX_DEVICE_STATE_PUSH(false, "Пуш состояний устройств в Яндекс / приложение (callback/state)"),
+        TOGGLE_YANDEX_DEVICE_STATE_PUSH(false, "Пуш состояний устройств в Яндекс / приложение (callback/state)", true, false),
         TOGGLE_SCHEDULER_SPOTIFY_REFRESH_TOKEN(true, "Периодически обновлять токен Spotify (вкл)"),
-        TOGGLE_HLS_CHECK(false, "Проверять при синхронизации если ссылка на Apple HLS не синхронизировать (вкл если слушаете Apple радио)");
+        // 01.12: на практике мёртвая — единственный usage закомментирован
+        // (LmsPlayers.playingPlayers). Веб: серая неактивная; владелец велел
+        // код не трогать, доработать позже.
+        TOGGLE_HLS_CHECK(false, "Проверять при синхронизации если ссылка на Apple HLS не синхронизировать (вкл если слушаете Apple радио)", false, true);
 
         public final String description;
         public volatile boolean value;
+        public final boolean hidden;   // не показывать на веб-странице (закрытая фича)
+        public final boolean disabled; // показывать серым неактивным (мёртвая настройка)
 
         KeyToggle(boolean value, String description) {
+            this(value, description, false, false);
+        }
+
+        KeyToggle(boolean value, String description, boolean hidden, boolean disabled) {
             this.description = description;
             this.value = value;
+            this.hidden = hidden;
+            this.disabled = disabled;
         }
+
+        @Override
+        public boolean isHidden() { return hidden; }
+
+        @Override
+        public boolean isDisabled() { return disabled; }
 
         @Override
         public boolean getValue() {
@@ -52,16 +74,31 @@ public class Settings extends SettingsBase {
 
     // ---------- Числовые настройки ----------
     public enum KeyValue implements ValueKey {
-        VALUE_PERIOD_UPDATE_DEVICES_TO_YANDEX(5, "Период отправки состояний устройств в Яндекс, 5 мин"),
+        // 01.12: скрыта с веба вместе с пушем состояний (заглушка в коде)
+        VALUE_PERIOD_UPDATE_DEVICES_TO_YANDEX(5, "Период отправки состояний устройств в Яндекс, 5 мин", true, false),
         VALUE_LOG_RESET_DAYS(5, "Обнулять логи клиента (data/log.txt и client-stdout.log) раз в N дней, 0 — не обнулять");
 
         public final String description;
         public volatile Integer value;
+        public final boolean hidden;
+        public final boolean disabled;
 
         KeyValue(Integer value, String description) {
+            this(value, description, false, false);
+        }
+
+        KeyValue(Integer value, String description, boolean hidden, boolean disabled) {
             this.description = description;
             this.value = value;
+            this.hidden = hidden;
+            this.disabled = disabled;
         }
+
+        @Override
+        public boolean isHidden() { return hidden; }
+
+        @Override
+        public boolean isDisabled() { return disabled; }
 
         @Override
         public int getValue() {
@@ -81,8 +118,8 @@ public class Settings extends SettingsBase {
 
     // ---------- Строковые настройки ----------
     public enum KeyString implements StringKey {
-        STRING_DEFAULT_CHANNEL("1", "Избранное по умолчанию для Включи мызыку, если плейлист пуст"),
-        STRING_DEFAULT_LINK("http://opml.radiotime.com/Tune.ashx?id=s291934&formats=aac,ogg,mp3,hls", "Ссылка по умолчанию для Включи мызыку, если Избранного нет");
+        STRING_DEFAULT_CHANNEL("1", "Избранное по умолчанию для Включи музыку, если плейлист пуст"),
+        STRING_DEFAULT_LINK("http://opml.radiotime.com/Tune.ashx?id=s291934&formats=aac,ogg,mp3,hls", "Ссылка по умолчанию для Включи музыку, если Избранного нет");
 
         public final String description;
         public volatile String value;

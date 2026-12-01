@@ -59,18 +59,35 @@ public class SettingsVoice extends SettingsBase {
 
     // ---------- Числовые настройки ----------
     public enum KeyValue implements ValueKey {
-        VOICE_VALUE_VOLUME_AMP_LMS(10, "Увеличение громкости уведомлений через LMS, 10"),
+        // 01.12: мёртвая — ffmpeg-усиление выпилено в v1.14.5, значение
+        // нигде не читается (тумблер VOICE_TOGGLE_VOLUME_AMP_LMS жив отдельно).
+        // Веб: серая неактивная.
+        VOICE_VALUE_VOLUME_AMP_LMS(10, "Увеличение громкости уведомлений через LMS, 10", false, true),
         VOICE_VALUE_VOLUME_AMP_GOOGLE_TTS(5, "Увеличение громкости уведомлений через TTS Google, 5"),
         VOICE_VALUE_DELAY_AFTER_NOTIFICATION(2000, "Добавлять задержку после голосового уведомления, 2000 мс"),
         VOICE_VALUE_WAIT_FOR_NOTIFICATION_COMPLITED(15, "Ожидание завершения голосовых уведомлений, 15 c");
 
         public final String description;
         public volatile Integer value;
+        public final boolean hidden;
+        public final boolean disabled;
 
         KeyValue(Integer value, String description) {
+            this(value, description, false, false);
+        }
+
+        KeyValue(Integer value, String description, boolean hidden, boolean disabled) {
             this.description = description;
             this.value = value;
+            this.hidden = hidden;
+            this.disabled = disabled;
         }
+
+        @Override
+        public boolean isHidden() { return hidden; }
+
+        @Override
+        public boolean isDisabled() { return disabled; }
 
         @Override
         public int getValue() {
