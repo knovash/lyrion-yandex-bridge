@@ -1,11 +1,19 @@
 #!/bin/sh
-# btkeys-grab.sh v4 — обвязка btrcv: строки "code value" -> /cmd sa_client + бип.
+# btkeys-grab.sh v5 — обвязка btrcv: строки "code value" -> /cmd sa_client + бип.
 # Использование: btkeys-grab.sh <uniq-mac> <room>
 #   <room> — КОМНАТА колонки из УДЯ. Плеер НЕ указываем: sa_client сам резолвит
 #   LMS-плеер комнаты (привязка комнат к плеерам — страница /players сервера).
 #   Комната хранится в /data/opt/bt.conf («uniq room»), обновляется при
 #   «Проверить» на /stations (серийник -> УДЯ -> комната) или bt-remote.
 # Сервер bridge: строка "server <ip[:port]>" в /data/opt/bt.conf, дефолт — ниже.
+# v5: Search — «что играет» С ОЗВУЧКОЙ как у локальной фразы (docs/
+#     lite-local-phrases.md; голос с Лайта НИКОГДА не через LMS — правило
+#     владельца): текст с сервера (whats_playing_text), говорит голосом Алисы
+#     ЭТОЙ колонки (voice_say; quasar-id берём из commandslistener.sh станции,
+#     строка ALICEID= с комментарием — поэтому грепаем UUID), фолбэк —
+#     Пайпер: tts_file → wav → локальный aplay (dmix, поверх музыки).
+#     Серверный /cmd?action=whats_playing — пустышка (LMS-озвучка выключена
+#     if(false) с v1.5 — несовместима с правилом «голос не через LMS») — НЕ юзаем.
 # v4: ROOM-ONLY архитектура (правило владельца): станция не знает плееров —
 #     только комнату; плеер комнаты выбирает sa_client. Старый формат
 #     «uniq <player> <room>» понимается (последнее слово = комната).
@@ -24,6 +32,11 @@ LOG=/tmp/btkeys.log
 BEEP=/data/opt/sounds/beep.wav
 FAILS=/tmp/btkeys.fails
 ST="/tmp/bt.status.$(echo "$UNIQ" | tr ':' '.')"
+# quasar-id Алисы ЭТОЙ колонки — из локальных фраз (оба имени: свежие станции
+# commandslistener.sh, легаси whatplays.sh). В строке бывает хвост-комментарий
+# после id — поэтому вытаскиваем сам UUID. Нет файла — озвучка уйдёт в Пайпер.
+ALICEID=$(grep -h '^ALICEID=' /data/opt/bin/commandslistener.sh /data/opt/bin/whatplays.sh 2>/dev/null \
+  | head -1 | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
 urlencode(){ printf '%s' "$1" | od -An -tx1 | tr -d ' \n' | sed 's/../%&/g'; }
 log(){ echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG"; }
 # бип: не чаще одного aplay (серия нажатий не плодит процессы на слабой станции)
@@ -49,7 +62,43 @@ cmd(){
   fi
 }
 
-log "=== btkeys-grab v4 старт: room=$ROOM sac=$SAC (плеер резолвит sa_client) ==="
+# скачать wav по URL и сыграть локально (dmix — поверх музыки); 0 = успех
+playwav(){
+  busybox wget -q -O /tmp/bt.voice.wav -T 15 "$1" 2>/dev/null
+  if [ -s /tmp/bt.voice.wav ]; then
+    aplay -q /tmp/bt.voice.wav 2>/dev/null
+    rc=$?
+  else
+    rc=1
+  fi
+  rm -f /tmp/bt.voice.wav
+  return $rc
+}
+
+# «что играет» с озвучкой — та же схема, что у фразы «что играет» в
+# commandslistener.sh: текст с сервера, голос Алисы этой колонки (облако),
+# фолбэк — Пайпер wav + aplay. Голос НЕ через LMS/плееры (правило владельца).
+whats_say(){
+  RE=$(urlencode "$ROOM")
+  ANS=$(busybox wget -q -O - -T 6 "$SAC/cmd?action=whats_playing_text&room=$RE" 2>/dev/null | head -c 300)
+  log "→ что играет: $ANS"
+  [ -n "$ANS" ] || { log "✗ whats_playing_text — bridge недоступен ($SAC)"; return; }
+  VE=$(urlencode "$ANS")
+  if [ -n "$ALICEID" ]; then
+    V=$(busybox wget -q -O - -T 12 "$SAC/cmd?action=voice_say&alice=$ALICEID&value=$VE" 2>/dev/null | head -c 250)
+    case "$V" in
+      ALICE*) log "⇒ Алиса (облако): $ANS"; return ;;
+      PIPER\ *)
+        if playwav "${V#PIPER }"; then log "⇒ Алиса→Piper (фолбэк): $ANS"; return; fi ;;
+    esac
+    [ -n "$V" ] && log "озвучка voice_say не удалась: $V — пробую tts_file"
+  fi
+  U=$(busybox wget -q -O - -T 20 "$SAC/cmd?action=tts_file&room=$RE&value=$VE" 2>/dev/null | head -c 250)
+  if playwav "$U"; then log "⇒ Piper (локально): $ANS"
+  else log "✗ озвучка не удалась (tts_file: '$U')"; fi
+}
+
+log "=== btkeys-grab v5 старт: room=$ROOM sac=$SAC (плеер резолвит sa_client) ==="
 hb
 /data/opt/bin/btrcv "$UNIQ" 2>>/tmp/btrcv.err | while read -r code value; do
   [ "$value" = "1" ] || continue   # только нажатия
@@ -61,7 +110,7 @@ hb
     115)     cmd volume_up ;;
     114)     cmd volume_dn ;;
     172)     cmd switch_here ;;             # Home — «переключи сюда» (в комнату)
-    408|418|217|582) cmd whats_playing ;;       # Search — «что играет»
+    408|418|217|582) whats_say ;;           # Search — «что играет» (озвучка как у локальной фразы)
     2|3|4|5|6|7|8|9|10|11)                 # цифры 1-9,0 = избранное
       N=$((code - 1))
       cmd channel "&value=$N" ;;
