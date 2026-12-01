@@ -157,7 +157,7 @@ public class StatusJson {
     private static final java.util.concurrent.atomic.AtomicBoolean spotifyUserFetching =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
-    private static String spotifyUserCached() {
+    public static String spotifyUserCached() {
         long now = System.currentTimeMillis();
         if ((spotifyUser == null || now - spotifyUserFetchedAt > 600_000L)
                 && spotifyUserFetching.compareAndSet(false, true)) {

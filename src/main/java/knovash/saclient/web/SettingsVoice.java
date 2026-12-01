@@ -24,7 +24,6 @@ public class SettingsVoice extends SettingsBase {
         VOICE_TOGGLE_VOICE_TO_LMS(true, "Голосовые уведомления через плеер в LMS"),
         VOICE_TOGGLE_LMS_SAY_CHANNEL_NAME(false, "Говорить включаю канал <название канала>"),
         VOICE_TOGGLE_VOLUME_AMP_LMS(false, "Увеличивать громкость уведомлений в LMS"),
-        VOICE_TOGGLE_VOLUME_AMP_FFMPEG(false, "Увеличивать громкость уведомлений в FFMPEG"),
         // 05.11: локальный piper — TTS по умолчанию (без облака и ключей);
         // облачные движки — по желанию, со СВОИМ ключом пользователя (как Google)
         VOICE_TOGGLE_TTS_PIPER(true, "TTS Piper (локальный, без облака и ключей)"),
@@ -61,7 +60,6 @@ public class SettingsVoice extends SettingsBase {
     // ---------- Числовые настройки ----------
     public enum KeyValue implements ValueKey {
         VOICE_VALUE_VOLUME_AMP_LMS(10, "Увеличение громкости уведомлений через LMS, 10"),
-        VOICE_VALUE_VOLUME_APM_FFMPEG(3, "Увеличение громкости уведомлений через FFmpeg, 3"),
         VOICE_VALUE_VOLUME_AMP_GOOGLE_TTS(5, "Увеличение громкости уведомлений через TTS Google, 5"),
         VOICE_VALUE_DELAY_AFTER_NOTIFICATION(2000, "Добавлять задержку после голосового уведомления, 2000 мс"),
         VOICE_VALUE_WAIT_FOR_NOTIFICATION_COMPLITED(15, "Ожидание завершения голосовых уведомлений, 15 c");

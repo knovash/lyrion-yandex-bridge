@@ -71,14 +71,14 @@ public class PageIndex {
         log.info("PAGE STATUSBAR START");
         String bar = "<fieldset>" +
                 "<legend><b>" + "Информация" + "</b></legend>" +
-                "LMS: " + infoLmsIpStatus() + "<br>" +
-                "LMS плееры: " + infoLmsPlayers() + "<br>" +
-                "Yandex: " + infoUserYandex() + "<br>" +
-                "Yandex комнаты: " + indexYandexRooms() + "<br>" +
-                "Устройства Музыка тут: " + indexMusicDevicesLocal() + "<br>" +
-                "Yandex устройства Музыка: " + indexMusicDevicesYanex() + "<br>" +
-                "Spotify: " + infoUserSpoty() + "<br>" +
-                "Облако: " + infoCloudStatus() + "<br>" +
+                "<table style=\"width:100%\">" +
+                "<tr><td style=\"width:26%; padding:2px 6px; vertical-align:top;\"><b>LMS players</b></td><td style=\"padding:2px 6px;\">" + infoLmsPlayers() + "</td></tr>" +
+                "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Yandex</b></td><td style=\"padding:2px 6px;\">" + infoUserYandex() + "</td></tr>" +
+                "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Music devices in plugin</b></td><td style=\"padding:2px 6px;\">" + indexMusicDevicesLocal() + "</td></tr>" +
+                "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Music devices in Yandex</b></td><td style=\"padding:2px 6px;\">" + indexMusicDevicesYanex() + "</td></tr>" +
+                "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Spotify</b></td><td style=\"padding:2px 6px;\">" + infoUserSpoty() + "</td></tr>" +
+                "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Cloud</b></td><td style=\"padding:2px 6px;\">" + infoCloudStatus() + "</td></tr>" +
+                "</table>" +
                 "<form method='POST' action='/form'>" +
                 "<input name='action' type='hidden'  value='statusbar_refresh'>" +
                 "<button type='submit'>обновить</button>" +
@@ -96,7 +96,9 @@ public class PageIndex {
         Duration d = Duration.ofMillis(timeLeft);
         long hours = d.toHours();
         long minutes = d.toMinutesPart();   // Java 9+
-        return "<span style='color: green;'>" + " подключен" + "</span>" + (" " + hours + "ч " + minutes + "м ");
+        String user = StatusJson.spotifyUserCached();
+        return "<span style='color: green;'>подключен</span>" + (user != null && !user.isEmpty() ? " " + user : "")
+                + (" (" + hours + "ч " + minutes + "м)");
     }
 
     private static String infoUserYandex() {
@@ -107,9 +109,9 @@ public class PageIndex {
     }
 
     private static String infoCloudStatus() {
-        if (Main.cloudClient == null)
-            return "<span style='color: red;'> отключен</span>";
-        return "<a href=" + config.serverHttpUrl + " target=\"_blank\" rel=\"noopener noreferrer\">" + config.serverHttpUrl + "</a>";
+        if (Main.cloudClient == null || !Main.cloudClient.isConnected())
+            return "<span style='color: red;'>отключен</span>";
+        return "<span style='color: green;'>connected</span>";
     }
 
     private static String infoLmsIpStatus() {
@@ -165,7 +167,7 @@ public class PageIndex {
         }
 
         // 5. Сравниваем наборы комнат
-        String result = yandexMusicRooms.toString();
+        String result = String.join(", ", yandexMusicRooms);
         if (!yandexMusicRooms.equals(localMusicRooms)) {
             result += " <span style='color: red;'>Обновите устройства в УДЯ</span>";
         }
@@ -181,12 +183,16 @@ public class PageIndex {
                 .filter(d -> "музыка".equals(d.name.toLowerCase()))
                 .map(d -> d.room)
                 .collect(Collectors.toList());
-        return listMusic.toString();
+        // как на странице плагина LMS: через запятую без скобок
+        return String.join(", ", listMusic);
     }
 
     private static String infoLmsPlayers() {
         if (!lmsServerOnline) return "<span style='color: red;'>нет</span>";
-        return lmsPlayers.players.stream().map(player -> player.name).collect(Collectors.toList()).toString();
+        // как на странице плагина LMS: «JBL white (Гараж), HomePod1 (Гостиная)…»
+        return lmsPlayers.players.stream()
+                .map(p -> p.room != null && !p.room.isEmpty() ? p.name + " (" + p.room + ")" : p.name)
+                .collect(Collectors.joining(", "));
     }
 
 

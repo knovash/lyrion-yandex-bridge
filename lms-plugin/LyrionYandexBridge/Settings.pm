@@ -220,10 +220,8 @@ sub _serverStatus {
 		$srv{'java'} = '<span style="color:red">not found</span> - sudo apt install default-jre-headless';
 	}
 
-	# ffmpeg (опционален: усиление громкости уведомлений)
-	$srv{'ffmpeg'} = Slim::Utils::Misc::findbin('ffmpeg')
-		? qq{<span style="color:green">ok</span>}
-		: '<span style="color:orange">not found (optional) - sudo apt install ffmpeg';
+	# ffmpeg удалён из зависимостей: усиление громкости уведомлений убрано
+	# (речь TTS проигрывается как есть), длительность оценивается по тексту
 
 	# piper: установлен / идёт установка / нет
 	my $p = _piperFind();

@@ -29,18 +29,13 @@ public class PiperTTS {
         try {
             synthesize(text, outputFile);
             new File(outputFile).setReadable(true, false);
-            YandexTTS.volumeAmp(outputFile); // опциональное усиление ffmpeg (как у облачных движков)
         } catch (Exception e) {
             log.error("Ошибка синтеза Piper TTS: {}", e.getMessage());
             return null;
         }
 
-        try {
-            duration = YandexTTS.getDuration(outputFile);
-        } catch (IOException | InterruptedException e) {
-            log.error("Не удалось получить длительность: {}", e.getMessage());
-            throw new RuntimeException(e);
-        }
+        // Длительность по тексту (ffmpeg/ffprobe удалены): ~14 симв/сек, минимум 2 сек
+        duration = YandexTTS.estimateDuration(text);
         log.info("********* DURATION " + duration);
 
         // 05.11 фикс: отдаём wav с самого клиента (:localPort), порт 8010 не существует

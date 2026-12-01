@@ -33,39 +33,19 @@ public class GoogleTTS {
             byte[] audioData = synthesize(text);
             saveToFile(audioData, outputFile);
             new File(outputFile).setReadable(true, false);
-            volumeAmp(outputFile);
         } catch (Exception e) {
             log.error("❌ Ошибка при синтезе Google TTS или сохранении: {}", e.getMessage(), e);
             return null;
         }
 
-        try {
-            duration = getDuration(outputFile);
-        } catch (IOException | InterruptedException e) {
-            log.error("Не удалось получить длительность: {}", e.getMessage());
-            throw new RuntimeException(e);
-        }
+        // Длительность по тексту (ffmpeg/ffprobe удалены): ~14 симв/сек, минимум 2 сек
+        duration = YandexTTS.estimateDuration(text);
         log.info("********* DURATION " + duration);
 
         // 05.11 фикс: порт 8010 (legacy squeeze-alice) никто не слушал — см. YandexTTS
         String httpUrl = "http://" + Main.myIp + ":" + Main.config.localPort + "/music/speech_google.mp3";
         log.info("VOICE:" + httpUrl);
         return httpUrl;
-    }
-
-    public static void volumeAmp(String outputFile) {
-        log.info("NOTIFICATION AMP FFMPEG " + VOICE_TOGGLE_VOLUME_AMP_FFMPEG.value);
-        if (VOICE_TOGGLE_VOLUME_AMP_FFMPEG.value) {
-            log.info("VOLUME AMP FFMPEG");
-            double volumeGain = VOICE_VALUE_VOLUME_APM_FFMPEG.value;
-            try {
-                changeVolume(outputFile, outputFile, volumeGain);
-            } catch (Exception e) {
-                log.error("Не удалось изменить громкость: {}", e.getMessage());
-            }
-        } else {
-            log.info("SKIP VOLUME AMP FFMPEG");
-        }
     }
 
     public static byte[] synthesize(String text) throws IOException {
@@ -159,80 +139,4 @@ public class GoogleTTS {
     }
 
     // Методы changeVolume и getDuration полностью скопированы из YandexTTS
-
-    public static void changeVolume(String inputFile, String outputFile, double gain) throws IOException, InterruptedException {
-        File in = new File(inputFile);
-        if (!in.exists()) {
-            throw new FileNotFoundException("Входной файл не найден: " + inputFile);
-        }
-
-        File tempFile = File.createTempFile("speech_", ".mp3", in.getParentFile());
-        String tempFilePath = tempFile.getAbsolutePath();
-
-        String[] command = {
-                "ffmpeg",
-                "-i", inputFile,
-                "-af", "volume=" + gain,
-                "-y",
-                tempFilePath
-        };
-
-        ProcessBuilder pb = new ProcessBuilder(command);
-        pb.redirectErrorStream(true);
-        Process process = pb.start();
-
-        StringBuilder output = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                output.append(line).append("\n");
-                log.debug("ffmpeg: " + line);
-            }
-        }
-
-        int exitCode = process.waitFor();
-        if (exitCode != 0) {
-            if (tempFile.exists()) {
-                tempFile.delete();
-            }
-            throw new IOException("ffmpeg завершился с кодом " + exitCode + ". Вывод:\n" + output.toString());
-        }
-
-        if (!tempFile.exists() || tempFile.length() == 0) {
-            tempFile.delete();
-            throw new IOException("Временный файл не создан или пуст: " + tempFilePath);
-        }
-
-        File out = new File(outputFile);
-        if (out.exists()) {
-            if (!out.delete()) {
-                Files.copy(tempFile.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                tempFile.delete();
-                out.setReadable(true, false);
-                log.info("Громкость изменена: " + inputFile + " -> " + outputFile + " (коэффициент " + gain + ")");
-                return;
-            }
-        }
-        if (!tempFile.renameTo(out)) {
-            Files.copy(tempFile.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            tempFile.delete();
-        }
-        out.setReadable(true, false);
-        log.info("Громкость изменена: " + inputFile + " -> " + outputFile + " (коэффициент " + gain + ")");
-    }
-
-    public static double getDuration(String filePath) throws IOException, InterruptedException {
-        ProcessBuilder pb = new ProcessBuilder(
-                "ffprobe", "-v", "error", "-show_entries", "format=duration",
-                "-of", "default=noprint_wrappers=1:nokey=1", filePath
-        );
-        Process p = pb.start();
-        BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()));
-        String line = reader.readLine();
-        int exitCode = p.waitFor();
-        if (exitCode != 0 || line == null || line.isEmpty()) {
-            throw new IOException("Не удалось получить длительность файла: " + filePath);
-        }
-        return Double.parseDouble(line.trim());
-    }
 }
