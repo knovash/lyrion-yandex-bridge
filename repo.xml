@@ -19,12 +19,12 @@
     <plugins>
         <plugin
             name="LyrionYandexBridge"
-            version="1.14.4"
+            version="1.14.5"
             target="unix|mac"
             minTarget="8.0"
             maxTarget="*"
-            sha="762cb7ad6565bab3a97272337617470c0fe8dfed"
-            url="https://github.com/knovash/lyrion-yandex-bridge/releases/download/v1.14.4/lyrion-yandex-bridge-v1.14.4.zip"
+            sha="a6102447e4acc6820bb3d5c9bf9878bca8142b56"
+            url="https://github.com/knovash/lyrion-yandex-bridge/releases/download/v1.14.5/lyrion-yandex-bridge-v1.14.5.zip"
             icon="https://raw.githubusercontent.com/knovash/lyrion-yandex-bridge/main/lms-plugin/LyrionYandexBridge/HTML/EN/plugins/LyrionYandexBridge/html/images/icon.png"
             creator="Konstantin"
             email="novash.ki@gmail.com"
