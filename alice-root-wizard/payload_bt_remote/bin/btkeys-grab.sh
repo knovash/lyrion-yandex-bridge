@@ -61,7 +61,7 @@ hb
     115)     cmd volume_up ;;
     114)     cmd volume_dn ;;
     172)     cmd switch_here ;;             # Home — «переключи сюда» (в комнату)
-    408|418|217) cmd whats_playing ;;       # Search — «что играет»
+    408|418|217|582) cmd whats_playing ;;       # Search — «что играет»
     2|3|4|5|6|7|8|9|10|11)                 # цифры 1-9,0 = избранное
       N=$((code - 1))
       cmd channel "&value=$N" ;;
