@@ -1,8 +1,12 @@
 #!/bin/bash
-# local_commands.sh (v2) — ставит commandslistener (экс-whatplays v5) + alice_ipc_mon + tcpcat + S97cmdlistener.
+# local_commands.sh (v3) — ставит commandslistener (экс-whatplays v5) + alice_ipc_mon + tcpcat + S97cmdlistener.
+# v3: ДОСТАТОЧНО УКАЗАТЬ ТОЛЬКО IP — ROOM и ALICEID определяются автоматически:
+#     ROOM:    --room > файлы станции (commandslistener/whatplays ROOM=) > bt.conf (комната BT);
+#     ALICEID: --aliceid > файлы станции (ALICEID=) > bridge sa_client по СЕРИЙНИКУ станции
+#              (/cmd?action=aliceid_by_serial — сервер резолвит UUID из УДЯ).
 # v2: файл на живых станциях переименован commandslistener.sh → commandslistener.sh (содержимое то же);
 #     при установке гасятся процессы ОБЕИХ имён (миграция без дублей).
-# Использование: ./local_commands.sh <IP> --room <Имя> --aliceid <UUID>
+# Использование: ./local_commands.sh <IP> [--room <Имя>] [--aliceid <UUID>]
 #                [--player "Имя LMS-плеера"] [--bridge 192.168.1.131:8888] [--lms 192.168.1.131:9000]
 set -e
 
@@ -29,8 +33,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -n "$LITE_IP" ] || { echo "использование: $0 <IP> --room <Имя> --aliceid <UUID> [--player <Имя плеера>]"; exit 1; }
-[ -n "$ROOM" ]    || { echo "--room обязателен (например: --room Розовая)"; exit 1; }
+[ -n "$LITE_IP" ] || { echo "использование: $0 <IP> [--room <Имя>] [--aliceid <UUID>] [--player <Имя плеера>]"; exit 1; }
 
 for f in bin/commandslistener.sh bin/alice_ipc_mon bin/tcpcat init/S97cmdlistener; do
   [ -s "$PAYLOAD/$f" ] || { echo "нет/пуст $PAYLOAD/$f — запустите save_to_payloads.sh"; exit 1; }
@@ -40,18 +43,42 @@ say()  { printf '\n\033[1;36m[lc]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[WARN]\033[0m %s\n' "$*"; }
 die()  { printf '\n\033[1;31m[ERR]\033[0m %s\n' "$*" >&2; exit 1; }
 
+SSH="ssh -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+$SSH "root@$LITE_IP" "true" 2>/dev/null || die "SSH до $LITE_IP:$PORT не работает"
+
+# --- v3: автопараметры (достаточно IP) ---
+# ROOM:    --room > файлы станции > bt.conf;  ALICEID: --aliceid > станция > bridge по серийнику
+say "Автопараметры станции"
+ROOM_ST=$($SSH "root@$LITE_IP" "grep -hE '^ROOM=' /data/opt/bin/commandslistener.sh /data/opt/bin/whatplays.sh 2>/dev/null | head -1" 2>/dev/null | sed -e "s/^ROOM=//" -e "s/^['\"]//" -e "s/['\"].*$//" | tr -d '\r\n')
+ALICEID_ST=$($SSH "root@$LITE_IP" "grep -hE '^ALICEID=' /data/opt/bin/commandslistener.sh /data/opt/bin/whatplays.sh 2>/dev/null | head -1" 2>/dev/null | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') || true
+SERIAL=$($SSH "root@$LITE_IP" "tr ' ' '\n' </proc/cmdline | grep androidboot.serialno | cut -d= -f2" 2>/dev/null | tr -d '\r\n ')
+ROOM_BT=$($SSH "root@$LITE_IP" "grep -vE '^(server|#|\$)' /data/opt/bt.conf 2>/dev/null | head -1" 2>/dev/null | tr -d '\r' | awk '{print $NF}')
+
+echo "  станция: ROOM_ST='${ROOM_ST:-}' ROOM_BT='${ROOM_BT:-}' SERIAL='${SERIAL:-}' ALICEID_ST='${ALICEID_ST:-}'"
+
+if [ -z "$ROOM" ]; then
+  if [ -n "$ROOM_ST" ]; then ROOM="$ROOM_ST"; say "комната: со станции (commandslistener) — $ROOM"
+  elif [ -n "$ROOM_BT" ]; then ROOM="$ROOM_BT"; say "комната: из bt.conf — $ROOM"
+  fi
+fi
+[ -n "$ROOM" ] || die "--room обязателен: на станции нет ни commandslistener (ROOM=), ни bt.conf (например: --room Веранда)"
+
 if [ -z "$ALICEID" ]; then
-  warn "ALICEID не задан."
-  warn "Найти UUID через API УДЯ:"
+  if [ -n "$ALICEID_ST" ]; then ALICEID="$ALICEID_ST"; say "ALICEID: со станции — $ALICEID"
+  elif [ -n "$SERIAL" ]; then
+    say "ALICEID: запрашиваю bridge по серийнику $SERIAL"
+    ALICEID=$(curl -s --max-time 10 "http://$BRIDGE/cmd?action=aliceid_by_serial&value=$SERIAL" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') || true
+    [ -n "$ALICEID" ] && say "ALICEID: из УДЯ (через bridge) — $ALICEID"
+  fi
+fi
+if [ -z "$ALICEID" ]; then
+  warn "ALICEID автоматически не получился (bridge молчит/нет серийника/нет в УДЯ)."
+  warn "Серийник станции: ${SERIAL:-<не читается>}. Найти UUID вручную через API УДЯ:"
   warn "  curl -s -H 'Authorization: Bearer <токен>' \\"
   warn "    https://api.iot.yandex.net/v1.0/user/info | jq \\"
   warn "    '.devices[] | select(.quasar_info.device_id==\"<серийник>\") | .id'"
-  warn "Серийник (LY0000…) — это quasar_info.device_id, UUID — это поле \"id\"."
-  die "перезапустите с --aliceid <UUID>"
+  die "перезапустите с --aliceid <UUID> (серийник = quasar_info.device_id, UUID = поле id)"
 fi
-
-SSH="ssh -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-$SSH "root@$LITE_IP" "true" 2>/dev/null || die "SSH до $LITE_IP:$PORT не работает"
 
 say "Читаю MAC wlan0 (SQP)"
 SQP=$($SSH "root@$LITE_IP" "cat /sys/class/net/wlan0/address" | tr -d '\r\n ')
