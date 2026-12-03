@@ -13,9 +13,10 @@
 - Станции: .113 btkeys-grab v4→v5 (Search-озвучка теперь везде);
   .110 bt.conf нормализован (server-строка + ROOM-ONLY «default Душ» —
   был легаси «default HomePod2 Душ» без server).
-- ХВОСТЫ (решение владельца): (1) squeeze-alice.service на .131 —
-  легаси-зомби (/opt/squeeze-alice-1.0, вечный рестарт-цикл: не может
-  занять 8888) — кандидат на systemctl disable --now; (2) BPR2S
+- 03.10: squeeze-alice.service ВЫКЛЮЧЕН владельцем (systemctl disable
+  --now): inactive+disabled, процессов нет; LMS/мост/облако не задеты
+  (cloud=true, lms=true, 5 плееров). Легаси /opt/squeeze-alice-1.0 можно
+  снести с диска при генералке. ОСТАЁТСЯ ХВОСТ: (2) BPR2S
   (c4:2e:c3:e1:f9:c4): строки в bt.conf .105(Веранда)+.113(Гараж),
   бондов НЕТ — слушатели ждут зря: спарить где нужно (bt-connect) или
   вычистить (bt-remove).
