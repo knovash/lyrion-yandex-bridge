@@ -46,6 +46,14 @@ public class ProcessForm {
                     PageYaCookies.save(bodyMap);
                     context.setRedirect("/ya_cookies");
                     break;
+                case "ya_qr_start": // «Настройка cookies»: вход по коду с телефона — отправить запрос
+                    PageYaCookies.qrStart(bodyMap);
+                    context.setRedirect("/ya_cookies");
+                    break;
+                case "ya_qr_code": // «Настройка cookies»: вход по коду с телефона — ввод кода
+                    PageYaCookies.qrSubmit(bodyMap);
+                    context.setRedirect("/ya_cookies");
+                    break;
                 case "stations_save": // «Рутованные станции»: список + ssh-пароль
                     PageStations.save(bodyMap);
                     context.setRedirect("/stations");

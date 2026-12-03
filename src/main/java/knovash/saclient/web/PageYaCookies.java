@@ -39,6 +39,23 @@ public class PageYaCookies {
                         "</form>" +
                         "</fieldset>" +
 
+                        "<fieldset><legend><b>Войти по коду с телефона (без копирования кук)</b></legend>" +
+                        "<p>" + escape(YandexQrLogin.statusForPage()) + "</p>" +
+                        "<form method='POST' action='/form'>" +
+                        "<input type='hidden' name='action' value='ya_qr_start'>" +
+                        "Логин Яндекса: <input name='ya_qr_login' value='" + escape(qrLoginValue()) + "' size='18'> " +
+                        "<button type='submit'>Отправить запрос на телефон</button>" +
+                        "</form>" +
+                        "<form method='POST' action='/form'>" +
+                        "<input type='hidden' name='action' value='ya_qr_code'>" +
+                        "Код с телефона: <input name='ya_qr_code' size='14' placeholder='например 477515' autocomplete='off'> " +
+                        "<button type='submit'>Войти</button>" +
+                        "</form>" +
+                        "<p><small>На телефон придёт уведомление <b>Yandex ID</b> (приложение Яндекса) с кодом " +
+                        "подтверждения — введите его здесь. Код живёт несколько минут: если истёк — запросите заново. " +
+                        "Пароль не нужен. Это альтернатива ручной вставке кук выше.</small></p>" +
+                        "</fieldset>" +
+
                         "<fieldset><legend><b>Для чего это нужно</b></legend>" +
                         "<p>Cookies аккаунта Яндекса позволяют клиенту говорить <b>голосом настоящей Алисы</b>: " +
                         "текст отправляется в облачный сценарий УДЯ (m/-API, yandex.ru/iot), и колонка " +
@@ -82,7 +99,16 @@ public class PageYaCookies {
     public static void save(Map<String, String> body) {
         String cookies = body.get("ya_cookies");
         if (cookies == null) return;
-        cookies = cookies.trim();
+        applyCookies(cookies.trim());
+    }
+
+    /**
+     * v1.16: сохранить строку кук (парсинг + применение) — общий путь для
+     * ручной вставки (save) и входа по коду с телефона (YandexQrLogin).
+     * Пустая строка = сброс («---»).
+     */
+    static void applyCookies(String raw) {
+        String cookies = raw == null ? "" : raw.trim();
         if (cookies.isEmpty()) cookies = "---";
         else {
             // v1.13.1: умный парсер — принимаем вставку любого вида (таблица
@@ -98,6 +124,29 @@ public class PageYaCookies {
         VOICE_STRING_YA_COOKIES.value = cookies;
         settingsVoice.saveToFile();
         log.info("YA COOKIES " + ("---".equals(cookies) ? "CLEARED" : "SAVED"));
+    }
+
+    // v1.16: вход по коду с телефона (действия формы /form)
+    public static void qrStart(Map<String, String> body) {
+        YandexQrLogin.start(body.getOrDefault("ya_qr_login", ""));
+    }
+
+    public static void qrSubmit(Map<String, String> body) {
+        YandexQrLogin f = YandexQrLogin.flow;
+        if (f == null) return;
+        f.submitCode(body.getOrDefault("ya_qr_code", ""));
+    }
+
+    /** v1.16: логин из сохранённых кук (для префилла формы «код с телефона»). */
+    private static String qrLoginValue() {
+        String current = VOICE_STRING_YA_COOKIES.value;
+        if (current == null) return "";
+        for (String p : current.split(";")) {
+            int eq = p.indexOf('=');
+            if (eq > 0 && p.substring(0, eq).trim().equalsIgnoreCase("yandex_login"))
+                return p.substring(eq + 1).trim();
+        }
+        return "";
     }
 
     // v1.13.1: нужные куки аккаунта Яндекса в порядке отправки (остальное
@@ -147,8 +196,8 @@ public class PageYaCookies {
         return sb.length() == 0 ? null : sb.toString();
     }
 
-    // имена кук из сохранённой строки (для статуса страницы)
-    private static String cookieNames(String cookieHeader) {
+    // имена кук из сохранённой строки (для статуса страницы; v1.16: package-private — юзает YandexQrLogin)
+    static String cookieNames(String cookieHeader) {
         StringBuilder sb = new StringBuilder();
         for (String p : cookieHeader.split(";")) {
             int eq = p.indexOf('=');
