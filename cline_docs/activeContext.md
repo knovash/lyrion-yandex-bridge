@@ -1,5 +1,19 @@
 # Active Context — что сейчас
 
+## 03.12 (15:2x-15:5x) РЕЛИЗ v1.15 — ОПУБЛИКОВАН ПОЛНОСТЬЮ ✅
+- GitHub Release v1.15 (владелец): asset lyrion-yandex-bridge-v1.15.zip —
+  скачан и сверен БАЙТ-В-БИТ (sha1 e611ee24 = repo.xml, sha256 совпал);
+  пуш main 13df653..ff4d064; raw repo.xml = 1.15 (CDN подхватил сразу).
+- Состав v1.15 (всё с v1.14.5; 1.14.6 был локальным дев-билдом): /stations
+  полный цикл (удалить пульт/фичи/станцию + «Установить» из payload ВНУТРИ
+  jar + одна «Обновить» с условным репойнтом), bt-connect v6 / btkeys-grab
+  v5.2 / bt-remove v3, local_commands v3 (IP-only + aliceid_by_serial),
+  чистка веб-настроек, payload_airplay. jar 8.9МБ, zip 18 файлов.
+- Прод .131: jar 1.15 + ClientProcess.pm + install.xml (версии ×3),
+  старый 1.14.6.jar убран, kill java + рестарт LMS, :8888 = 200,
+  ps подтверждает lyrion-yandex-bridge-1.15.jar. Локально функционально
+  прод был на HEAD и раньше — метка версии выровнена.
+
 ## 03.12 (15:0x-15:4x) пульты: v5.2 карта (▲▼/Mute/OK-272) + ГРАБЛЯ «бонд без LTK»
 - btkeys-grab v5.2 (задеплоено на 5 станций, md5 a85f6b80): ▲/▼ (103/280,
   108/281) = избранное ∓1 (prev_channel/next_channel — серверные экшены уже
