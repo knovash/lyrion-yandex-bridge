@@ -47,7 +47,7 @@ public class PagePlayers {
             pageInner = "<b>Плееры в LMS не найдены</b>";
         } else
             pageInner = lmsPlayers.players.stream().map(p -> playerSettings(p)).collect(Collectors.joining());
-        String page = pageOuter(pageInner, "Настройки плееров и комнат", "Настройки плееров и комнат");
+        String page = pageOuter(pageInner, "Настройки плееров LMS", "Настройки плееров LMS");
         return page;
     }
 

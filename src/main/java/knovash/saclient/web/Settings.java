@@ -177,11 +177,11 @@ public class Settings extends SettingsBase {
     // ---------- Заголовки страницы ----------
     @Override
     protected String getPageTitle() {
-        return "Настройки";
+        return "Настройки тестовые";
     }
 
     @Override
     protected String getPageHeader() {
-        return "Настройки";
+        return "Настройки тестовые";
     }
 }

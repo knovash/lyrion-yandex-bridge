@@ -90,7 +90,7 @@ public class PageYaCookies {
                         "копирования из браузера.</p>" +
                         "</fieldset>";
 
-        context.bodyResponse = PageIndex.pageOuter(inner, "Настройка cookies", "Настройка cookies");
+        context.bodyResponse = PageIndex.pageOuter(inner, "Настройка cookies для TTS через Алису", "Настройка cookies для TTS через Алису");
         context.code = 200;
         return context;
     }

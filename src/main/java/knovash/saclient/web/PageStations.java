@@ -183,7 +183,7 @@ public class PageStations {
                         "распакуйте и действуйте по <a href='" + ROOT_MANUAL_URL + "'>manual.txt</a>.</p>" +
                         "</fieldset>";
 
-        context.bodyResponse = PageIndex.pageOuter(inner, "Рутованные станции", "Рутованные станции");
+        context.bodyResponse = PageIndex.pageOuter(inner, "Настройки root яндекс колонок", "Настройки root яндекс колонок");
         context.code = 200;
     }
 

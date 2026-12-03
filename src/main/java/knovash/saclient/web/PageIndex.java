@@ -51,16 +51,16 @@ public class PageIndex {
         String pageInner = statusBar() +
                 "<p><a href=/auth target=\"_blank\" rel=\"noopener noreferrer\">Авторизация в Яндекс</a></p>" +
                 "<p><a href=/auth_spotify target=\"_blank\" rel=\"noopener noreferrer\">Авторизация в Spotify</a></p>" +
-                "<p><a href=/players>Настройки плееров и комнат</a></p>" +
-                "<p><a href=/settings>Настройки</a></p>" +
-                "<p><a href=/ya_cookies>Настройка cookies</a></p>" +
+                "<p><a href=/players>Настройки плееров LMS</a></p>" +
                 "<p><a href=/settings_buttons>Настройки устройств-действий в УДЯ</a></p>" +
-                "<p><a href=/settings_tasker>Настройки Tasker</a></p>" +
                 "<p><a href=/settings_voice>Настройки голосовых уведомлений</a></p>" +
-                "<p><a href=/local_commands>Локальные команды станций</a></p>" +
-                "<p><a href=/stations>Рутованные станции</a></p>" +
+                "<p><a href=/ya_cookies>Настройка cookies для TTS через Алису</a></p>" +
+                "<p><a href=/stations>Настройки root яндекс колонок</a></p>" +
+                "<p><a href=/local_commands>Настройки собственных команд Алисы</a></p>" +
                 "<p><a href=/stations?bt=1>Настройки BT пульта</a></p>" +
+                "<p><a href=/settings_tasker>Настройки Tasker</a></p>" +
                 "<p><a href=/requests target=\"_blank\" rel=\"noopener noreferrer\">История голосовых запросов</a></p>" +
+                "<p><a href=/settings>Настройки тестовые</a></p>" +
                 "";
         String page = pageOuter(pageInner, "Lyrion Yandex Bridge", "Lyrion Yandex Bridge");
         return page;

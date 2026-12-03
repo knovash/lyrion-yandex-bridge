@@ -44,7 +44,7 @@ public class PageLocalCommands {
                         "(aplay через ALSA dmix, squeezelite как LMS-плеер колонки); SSH-доступ (dropbear) для " +
                         "обслуживания без ADB.</p>" +
                         "</fieldset>";
-        context.bodyResponse = PageIndex.pageOuter(inner, "Локальные команды", "Локальные команды root станции");
+        context.bodyResponse = PageIndex.pageOuter(inner, "Настройки собственных команд Алисы", "Настройки собственных команд Алисы");
         context.code = 200;
         return context;
     }
