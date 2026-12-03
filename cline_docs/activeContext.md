@@ -1,5 +1,28 @@
 # Active Context — что сейчас
 
+## 03.12 (14:1x-14:4x) /stations: «Установить» фич + «удалить» станции — DONE
+- «Установить» (station_service_install): payload фич теперь ВНУТРИ jar (pom
+  <resources> → /payload/sq|wp|ap, +2МБ): sq — бинарь + S98squeeze (шаблон
+  -s 192.168.1.137 → мой IP; в КОММЕНТАРИИ шаблона .137 остаётся — SQS в статусе
+  показывает оба IP, косметика); wp — alice_ipc_mon + tcpcat + commandslistener
+  (LMS/SAC — этот сервер, ROOM/SQP — данные станции, ALICEID резолвится НА
+  станции через /cmd?action=aliceid_by_serial по серийнику) + S97cmdlistener;
+  ap — BEST EFFORT (opkg dbus/avahi/shairport/nqptp, таймаут 240с; бинари →
+  /data/opt/airplay/bin + conf c device_id=MAC станции + .asoundrc + S99;
+  e2e НЕ гонялся — в стае нет станций с AirPlay; payload_airplay собран из
+  cline/docs/lite-scripts + написан .asoundrc).
+- Новый sshPut: байты на stdin → «cat > файл» (scp на dropbear не работает);
+  sshExec получил параметр timeoutSec. Кнопка «Установить» — только в ячейках
+  «—» (не установлено).
+- «Удалить» станции (station_remove, 9-я колонка): экшен и deleteCell
+  существовали — вернули рендер. Убирает из списка, станцию не трогает
+  (для мёртвых: .118 офлайн).
+- e2e (sq на .110, полный цикл): владелец удалил squeezelite «удалить»-кнопкой
+  (бинарь исчез — SQ_INST=0) → «Установить» вернул (залит+запущен, SQ_INST=1
+  SQ_RUN=1) → «Выкл» → исходное «● установлен». Деплой jar .131 (sha 2e70d266).
+  Страница: 13 «Установить» (sq×6, ap×6, wp×1 — только офлайн .118),
+  5 «удалить» фич, 6 «удалить» станций, 9 колонок, «Обновить»×1.
+
 ## 03.12 (12:5x-14:0x) НОВЫЙ ПУЛЬТ G20SPRO→ВЕРАНДА + bt-connect v6 + /stations UI v2
 - Подключён НОВЫЙ пульт G20SPRO (ревизия ≠ гостиного G20S PRO): инспекция на
   ноуту (dual-mode, КЛАССИЧЕСКАЯ BR/EDR-реклама только ИМЕНЕМ, UUID в рекламе

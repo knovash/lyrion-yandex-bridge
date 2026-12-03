@@ -10,6 +10,7 @@ import lombok.extern.log4j.Log4j2;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -134,9 +135,10 @@ public class PageStations {
                     .append(svcCell(st.optJSONObject("services"), "ap", ip, "AirPlay"))
                     .append(svcCell(st.optJSONObject("services"), "wp", ip, "лок.команды"))
                     .append(btCell(st, ip))
+                    .append(deleteCell(ip))
                     .append("</tr>");
         }
-        if (rows.length() == 0) rows.append("<tr><td colspan='8'>станции не заданы — нажмите «Найти» или добавьте вручную ниже</td></tr>");
+        if (rows.length() == 0) rows.append("<tr><td colspan='9'>станции не заданы — нажмите «Найти» или добавьте вручную ниже</td></tr>");
 
         String scanBlock = lastScanRows.isEmpty() ? "" :
                 "<h3>Скан сети (" + escape(lastScanAt) + ")</h3>" +
@@ -155,7 +157,7 @@ public class PageStations {
                         "и, если IP сервера сменился, перепрописывает адреса на этот сервер и перезапускает сервисы " +
                         "(актуальная привязка — не трогается). Ничего автоматического не происходит.</p>" +
                         "<table border='1' cellpadding='4' cellspacing='0'>" +
-                        "<tr><th>Станция</th><th>Адрес</th><th>Комната</th><th>Плеер (пульт)</th><th>squeezelite</th><th>AirPlay</th><th>лок.команды</th><th>пульт</th></tr>" + rows + "</table>" +
+                        "<tr><th>Станция</th><th>Адрес</th><th>Комната</th><th>Плеер (пульт)</th><th>squeezelite</th><th>AirPlay</th><th>лок.команды</th><th>пульт</th><th></th></tr>" + rows + "</table>" +
                         "<form method='POST' action='/form' style='display:inline'><input type='hidden' name='action' value='station_update'>" +
                         "<button type='submit'>Обновить</button></form>" +
                         (lastResult.isEmpty() ? "" :
@@ -374,10 +376,137 @@ public class PageStations {
         return context;
     }
 
+    /** Кнопка «Установить» у фичи (squeezelite/AirPlay/лок.команды): развернуть
+     *  фичу на станции из payload (ресурсы jar: /payload/sq|wp|ap) и запустить.
+     *  sq: бинарь + S98squeeze (IP этого сервера, имя «Yandex Lite 2 SL»).
+     *  wp: alice_ipc_mon + tcpcat + commandslistener (LMS/SAC — этот сервер,
+     *  ROOM/SQP — данные станции; ALICEID резолвится на станции по серийнику
+     *  через /cmd?action=aliceid_by_serial) + S97cmdlistener.
+     *  ap: opkg-пакеты Entware (длинный таймаут) + бинари в /data/opt/airplay/bin
+     *  + conf (airplay_device_id = MAC станции) + .asoundrc + S99zairplay-lite1.
+     *  ВАЖНО: ap — best effort (в стае нет станций с AirPlay, e2e не гонялся). */
+    public static Context serviceInstall(Context context, String ip, String service) {
+        JSONObject root = read();
+        String pass = root.optString("sshPassword", "");
+        JSONObject st = findByIp(root.optJSONArray("stations"), ip);
+        if (ip == null || ip.isBlank() || st == null) {
+            lastResult = "станция не найдена: " + ip;
+            log.warn("STATIONS service-install bad request: " + ip + " / " + service);
+            render(context);
+            return context;
+        }
+        int port = st.optInt("port", 2222);
+        String title = "sq".equals(service) ? "squeezelite" : "ap".equals(service) ? "AirPlay" : "лок.команды";
+        StringBuilder out = new StringBuilder("=== " + st.optString("name", ip) + " (" + ip
+                + "): установка " + title + " ===\n");
+        switch (service == null ? "wp" : service) {
+            case "sq":
+                installSq(ip, port, pass, out);
+                break;
+            case "ap":
+                installAp(ip, port, pass, st, out);
+                break;
+            default:
+                installWp(ip, port, pass, st, out);
+        }
+        String status = sshExec(ip, port, pass, scriptStatus());
+        applyStatus(root, st, status);
+        write(root);
+        out.append('\n').append(status);
+        lastResult = out.toString();
+        log.info("STATIONS service-install " + ip + " " + service);
+        render(context);
+        return context;
+    }
+
+    private static void installSq(String ip, int port, String pass, StringBuilder out) {
+        byte[] bin = payloadRes("sq/squeezelite");
+        String tpl = payloadText("sq/S98squeeze");
+        if (bin == null || tpl == null) {
+            out.append("ошибка: payload sq не найден в jar\n");
+            return;
+        }
+        out.append(sshPut(ip, port, pass, "/data/opt/bin/squeezelite", bin, true)).append('\n');
+        String init = tpl.replace("-s 192.168.1.137", "-s " + Main.myIp);
+        out.append(sshExec(ip, port, pass, "mount -o remount,rw /")).append('\n');
+        out.append(sshPut(ip, port, pass, "/etc/init.d/S98squeeze", init.getBytes(StandardCharsets.UTF_8), true)).append('\n');
+        out.append(sshExec(ip, port, pass,
+                "sync; mount -o remount,ro /\n"
+                        + "killall squeezelite 2>/dev/null; sleep 1\n"
+                        + "/etc/init.d/S98squeeze start; sleep 3\n"
+                        + "pidof squeezelite >/dev/null && echo 'squeezelite ЗАПУЩЕН' || echo 'squeezelite НЕ поднялся (лог: /tmp/squeezelite.log)'")).append('\n');
+    }
+
+    private static void installWp(String ip, int port, String pass, JSONObject st, StringBuilder out) {
+        byte[] mon = payloadRes("wp/alice_ipc_mon");
+        byte[] tcp = payloadRes("wp/tcpcat");
+        String tpl = payloadText("wp/commandslistener.sh");
+        String init = payloadText("wp/S97cmdlistener");
+        if (mon == null || tcp == null || tpl == null || init == null) {
+            out.append("ошибка: payload wp не найден в jar\n");
+            return;
+        }
+        String cl = tpl
+                .replaceAll("(?m)^LMS=.*$", "LMS=" + Main.myIp + ":9000")
+                .replaceAll("(?m)^SAC=.*$", "SAC=http://" + Main.myIp + ":8888")
+                .replaceAll("(?m)^ROOM=.*$", "ROOM='" + st.optString("room", "") + "'")
+                .replaceAll("(?m)^SQP=.*$", "SQP='" + st.optString("mac", "") + "'");
+        out.append(sshPut(ip, port, pass, "/data/opt/bin/alice_ipc_mon", mon, true)).append('\n');
+        out.append(sshPut(ip, port, pass, "/data/opt/bin/tcpcat", tcp, true)).append('\n');
+        out.append(sshPut(ip, port, pass, "/data/opt/bin/commandslistener.sh", cl.getBytes(StandardCharsets.UTF_8), true)).append('\n');
+        out.append(sshExec(ip, port, pass, "mount -o remount,rw /")).append('\n');
+        out.append(sshPut(ip, port, pass, "/etc/init.d/S97cmdlistener", init.getBytes(StandardCharsets.UTF_8), true)).append('\n');
+        out.append(sshExec(ip, port, pass,
+                "chmod 755 /etc/init.d/S97cmdlistener\n"
+                        + "SERIAL=$(tr ' ' '\\n' </proc/cmdline | grep androidboot.serialno | cut -d= -f2)\n"
+                        + "A=$(busybox wget -q -O - -T 10 'http://" + Main.myIp + ":8888/cmd?action=aliceid_by_serial&value='$SERIAL 2>/dev/null | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')\n"
+                        + "if [ -n \"$A\" ]; then sed -i \"s#^ALICEID=.*#ALICEID='$A'#\" /data/opt/bin/commandslistener.sh; echo \"ALICEID: $A\"; else echo 'ALICEID не резолвился (озвучка whats_say не будет; фразы работают)'; fi\n"
+                        + "sh -n /data/opt/bin/commandslistener.sh && echo 'синтаксис commandslistener ок'\n"
+                        + "sync; mount -o remount,ro /\n"
+                        + "/etc/init.d/S97cmdlistener start; sleep 2\n"
+                        + "ps | grep -q 'commandslistene[r]' && echo 'commandslistener работает' || echo 'commandslistener НЕ поднялся (/tmp/commandslistener.err)'")).append('\n');
+    }
+
+    private static void installAp(String ip, int port, String pass, JSONObject st, StringBuilder out) {
+        String init = payloadText("ap/S99zairplay-lite1");
+        String confTpl = payloadText("ap/shairport-sync.conf");
+        String asound = payloadText("ap/.asoundrc");
+        if (init == null || confTpl == null || asound == null) {
+            out.append("ошибка: payload ap не найден в jar\n");
+            return;
+        }
+        String conf = confTpl.replace("0xB8876EE54E6CL",
+                "0x" + st.optString("mac", "").replace(":", "").toUpperCase() + "L");
+        out.append(sshExec(ip, port, pass,
+                "if [ -x /opt/bin/opkg ]; then echo 'Entware ок'; else echo 'НЕТ Entware (opkg) — установка невозможна, нужен root-кит'; fi\n"
+                        + "test -x /opt/bin/opkg || exit 0\n"
+                        + "/opt/bin/opkg update\n"
+                        + "/opt/bin/opkg install dbus avahi shairport-sync nqptp\n", 240)).append('\n');
+        out.append(sshExec(ip, port, pass,
+                "mkdir -p /data/opt/airplay/bin\n"
+                        + "cp /opt/bin/shairport-sync /data/opt/airplay/bin/ 2>/dev/null || echo 'нет /opt/bin/shairport-sync — opkg не поставил'\n"
+                        + "cp /opt/bin/nqptp /data/opt/airplay/bin/ 2>/dev/null\n"
+                        + "ls /data/opt/airplay/bin/")).append('\n');
+        out.append(sshPut(ip, port, pass, "/data/opt/airplay/shairport-sync.conf", conf.getBytes(StandardCharsets.UTF_8), false)).append('\n');
+        out.append(sshPut(ip, port, pass, "/data/opt/airplay/.asoundrc", asound.getBytes(StandardCharsets.UTF_8), false)).append('\n');
+        out.append(sshExec(ip, port, pass, "mount -o remount,rw /")).append('\n');
+        out.append(sshPut(ip, port, pass, "/etc/init.d/S99zairplay-lite1", init.getBytes(StandardCharsets.UTF_8), true)).append('\n');
+        out.append(sshExec(ip, port, pass,
+                "chmod 755 /etc/init.d/S99zairplay-lite1; sync; mount -o remount,ro /\n"
+                        + "/etc/init.d/S99zairplay-lite1 start; sleep 5\n"
+                        + "ps | grep -qE 'shairpo[r]t|nqpt[p]' && echo 'AirPlay-процессы подняты' || echo 'AirPlay-процессы НЕ поднялись (/tmp/shairport.log)'\n"
+                        + "echo 'ap-install: best effort (e2e не гонялся — нет станций с AirPlay)'")).append('\n');
+    }
+
     // ==================== SSH (системный ssh+sshpass; скрипт подаётся на stdin) ====================
     // ssh-клиент сервера совместим с любыми алгоритмами станций (JSch не осилил
     // ed25519-only dropbear Лайтов). Скрипт уходит через "sh -s" — без экранирования.
     private static String sshExec(String ip, int port, String pass, String cmd) {
+        return sshExec(ip, port, pass, cmd, 35);
+    }
+
+    /** timeoutSec — для длинных операций (AirPlay: opkg update/install занимает минуты). */
+    private static String sshExec(String ip, int port, String pass, String cmd, int timeoutSec) {
         if (ip == null || ip.isBlank()) return "ошибка: не задан ip";
         if (pass == null || pass.isBlank()) return "ошибка: не задан ssh-пароль (см. форму ниже)";
         Process p = null;
@@ -392,9 +521,9 @@ public class PageStations {
             p = pb.start();
             p.getOutputStream().write(cmd.getBytes(StandardCharsets.UTF_8));
             p.getOutputStream().close();
-            if (!p.waitFor(35, TimeUnit.SECONDS)) {
+            if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) {
                 p.destroyForcibly();
-                return "таймаут ssh (35с)";
+                return "таймаут ssh (" + timeoutSec + "с)";
             }
             return new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
         } catch (Exception e) {
@@ -405,6 +534,54 @@ public class PageStations {
         } finally {
             if (p != null && p.isAlive()) p.destroyForcibly();
         }
+    }
+
+    /** Залить файл на станцию по SSH: байты уходит на stdin → cat > remotePath
+     *  (+chmod 755). Бинарь-безопасно (scp на dropbear Лайтов не работает). */
+    private static String sshPut(String ip, int port, String pass, String remotePath, byte[] data, boolean executable) {
+        if (ip == null || ip.isBlank()) return "ошибка: не задан ip";
+        if (pass == null || pass.isBlank()) return "ошибка: не задан ssh-пароль (см. форму ниже)";
+        Process p = null;
+        try {
+            ProcessBuilder pb = new ProcessBuilder(
+                    "sshpass", "-p", pass, "ssh", "-p", String.valueOf(port),
+                    "-o", "StrictHostKeyChecking=no",
+                    "-o", "UserKnownHostsFile=/dev/null",
+                    "-o", "ConnectTimeout=10",
+                    "root@" + ip, "cat > " + remotePath + (executable ? " && chmod 755 " + remotePath : ""));
+            pb.redirectErrorStream(true);
+            p = pb.start();
+            p.getOutputStream().write(data);
+            p.getOutputStream().close();
+            if (!p.waitFor(35, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return "таймаут ssh (35с): " + remotePath;
+            }
+            String res = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            return res.isEmpty() ? "залит: " + remotePath : remotePath + ": " + res;
+        } catch (Exception e) {
+            String m = e.getMessage() == null ? e.toString() : e.getMessage();
+            if (m.contains("Cannot run program"))
+                return "ошибка: на сервере нет sshpass/ssh — apt install sshpass openssh-client";
+            return "SSH PUT ERROR (" + remotePath + "): " + m;
+        } finally {
+            if (p != null && p.isAlive()) p.destroyForcibly();
+        }
+    }
+
+    /** Байты payload-файла из ресурсов jar (/payload/sq|wp|ap/…). null = нет ресурса. */
+    private static byte[] payloadRes(String name) {
+        try (InputStream is = PageStations.class.getResourceAsStream("/payload/" + name)) {
+            return is == null ? null : is.readAllBytes();
+        } catch (Exception e) {
+            log.warn("payload resource " + name + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static String payloadText(String name) {
+        byte[] b = payloadRes(name);
+        return b == null ? null : new String(b, StandardCharsets.UTF_8);
     }
 
     /**
@@ -867,7 +1044,19 @@ public class PageStations {
         if (inst)
             return "<td title='" + title + "'><span style='color:#b8860b'>● установлен</span><br>"
                     + svcForm(ip, key, "on", "Вкл") + " " + svcRemoveForm(ip, key, title) + "</td>";
-        return "<td title='" + title + "'><span style='color:#888'>—</span></td>";
+        return "<td title='" + title + "'><span style='color:#888'>—</span><br>"
+                + svcInstallForm(ip, key, title) + "</td>";
+    }
+
+    /** Кнопка «Установить» у фичи: развернуть фичу на станции из payload (jar), с подтверждением. */
+    private static String svcInstallForm(String ip, String service, String title) {
+        return "<form method='POST' action='/form' style='display:inline'>"
+                + "<input type='hidden' name='action' value='station_service_install'>"
+                + "<input type='hidden' name='station_ip' value='" + escape(ip) + "'>"
+                + "<input type='hidden' name='station_service' value='" + service + "'>"
+                + "<button type='submit' style='font-size:x-small'"
+                + " onclick=\"return confirm('Установить " + escape(title) + " на станцию? (файлы + автозапуск + старт)')\">"
+                + "Установить</button></form>";
     }
 
     /** Кнопка «удалить» у фичи: ПОЛНОЕ удаление со станции (процессы + init + файлы), с подтверждением. */

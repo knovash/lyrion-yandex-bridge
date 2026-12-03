@@ -51,6 +51,59 @@
              apt install sshpass openssh-client -->
     </dependencies>
     <build>
+        <resources>
+            <!-- штатные ресурсы (log4j2, public, sounds) — обязательно первыми:
+                 секция <resources> ЗАМЕНЯЕТ дефолт src/main/resources -->
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- payload фич для кнопки «Установить» на /stations (класть на станции по SSH) -->
+            <resource>
+                <directory>alice-root-wizard/payload_squeezelite/bin</directory>
+                <targetPath>payload/sq</targetPath>
+                <includes>
+                    <include>squeezelite</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>alice-root-wizard/payload_squeezelite/init</directory>
+                <targetPath>payload/sq</targetPath>
+                <includes>
+                    <include>S98squeeze</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>alice-root-wizard/payload_local_commands/bin</directory>
+                <targetPath>payload/wp</targetPath>
+                <includes>
+                    <include>commandslistener.sh</include>
+                    <include>alice_ipc_mon</include>
+                    <include>tcpcat</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>alice-root-wizard/payload_local_commands/init</directory>
+                <targetPath>payload/wp</targetPath>
+                <includes>
+                    <include>S97cmdlistener</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>alice-root-wizard/payload_airplay/init</directory>
+                <targetPath>payload/ap</targetPath>
+                <includes>
+                    <include>S99zairplay-lite1</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>alice-root-wizard/payload_airplay/opt/airplay</directory>
+                <targetPath>payload/ap</targetPath>
+                <includes>
+                    <include>shairport-sync.conf</include>
+                    <include>.asoundrc</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

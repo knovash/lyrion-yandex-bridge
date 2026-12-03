@@ -83,6 +83,9 @@ public class ProcessForm {
                 case "station_service_remove": // полное удаление фичи (sq|ap|wp) со станции
                     PageStations.serviceRemove(context, bodyMap.get("station_ip"), bodyMap.get("station_service"));
                     break;
+                case "station_service_install": // установка фичи (sq|ap|wp) на станцию из payload jar
+                    PageStations.serviceInstall(context, bodyMap.get("station_ip"), bodyMap.get("station_service"));
+                    break;
                 case statusbar_refresh:
                     PageIndex.refresh((HashMap<String, String>) bodyMap);
                     context.setRedirect("/");
