@@ -1,5 +1,5 @@
 #!/bin/sh
-# bt-connect.sh (v5) — подключение BT-пульта к Лайту.
+# bt-connect.sh (v6) — подключение BT-пульта к Лайту.
 # Использование:
 #   bt-connect.sh                — АВТООПРЕДЕЛЕНИЕ: подключит пульт, который сейчас
 #                                  в режиме паринга (мигает LED); BT_WAIT=120 $0 — дольше
@@ -10,6 +10,14 @@
 #     BLE HID-пары падают, а временное устройство выпадает из кэша («not available»);
 #     PAIR — до 3 попыток с видимым выводом (лог /tmp/bt-pair.log), между попытками
 #     чистка кэша/бонда (лечит AlreadyExists/старый LTK) и повторный скан.
+# v6: DISCOVERY видит ВСЕ типы рекламы: scan on (LE + классика BR/EDR — новая
+#     ревизия G20SPRO рекламируется ТОЛЬКО именем по классике, v5 со scan le её
+#     не видел вообще); авто-матчинг: 1) UUID HID 0x1812 в LE-рекламе (BLE HID),
+#     2) ИМЯ пульта («Device MAC Имя» — G20*/Remote*/BPR*; имя с пробелом тоже
+#     матчится), 3) KNOWN MAC. Дефолт окна 60с. ВАЖНО: G20SPRO меняет MAC после
+#     полного сброса (68:1F:B4:2F:BA:D4 → DD:47:C4:A4:60:78) — MAC в KNOWN
+#     протухает, имя — нет. Xiaomi RC в имя-матчинг НЕ включён: не парится на
+#     ядре 4.9 Лайта (SMP/SC, см. lite-bt.md 24.11).
 # v4: НЕ убивает чужие tail; whitelist ядра после trust; дедуп супервизоров.
 # Пульты владельца (MAC):
 #   G20S PRO   69:98:98:23:A7:1D   паринг: OK+Return 3-5с
@@ -18,6 +26,10 @@
 #                                  ⚠ исторически НЕ BLE-парился на этом стеке
 #                                  (см. lite-bt.md): рабочие пульты — G20S/ATV3
 #   BPR2S      C4:2E:C3:E1:F9:C4   паринг: OK+Vol- (или OK+Return)
+#   G20SPRO    DD:47:C4:A4:60:78   НОВАЯ ревизия (до полного сброса была
+#                                  68:1F:B4:2F:BA:D4 — MAC МЕНЯЕТСЯ при сбросе!);
+#                                  рекламируется классикой только именем;
+#                                  паринг: OK+Return 3-5с
 BCTL=/opt/bin/bluetoothctl
 CONF=/data/opt/bt.conf
 CFGDIR=/opt/etc/bluetooth
@@ -30,7 +42,7 @@ if [ -f "$CONF" ]; then
   DEF=$(grep -E '^default ' "$CONF" | head -1 | sed 's/^default //')
   [ -z "$ROOM" ] && ROOM=$(printf '%s\n' "$DEF" | awk '{print $NF}')
 fi
-WAIT="${BT_WAIT:-30}"
+WAIT="${BT_WAIT:-60}"
 SCAN=/tmp/bt-scan.out
 KNOWN="69:98:98:23:A7:1D 54:03:84:E2:39:1F 44:28:A3:9B:EA:B2 C4:2E:C3:E1:F9:C4"
 log(){ echo "[$(date +%H:%M:%S)] $*"; }
@@ -67,17 +79,23 @@ if ! ps | grep -v grep | grep -q "opt/bin/bluetooth[d].*input,hog"; then
   sleep 4
 fi
 
-log "1. ищу пульт (${WAIT}с, серия пятисекундных сканов) — ЖМИТЕ КОМБО ПАРИНГА!"
+log "1. ищу пульт (${WAIT}с, серия пятисекундных сканов LE+классика) — ЖМИТЕ КОМБО ПАРИНГА!"
 rm -f $SCAN
 FOUND=""
 n=0
 while [ $n -lt "$WAIT" ]; do
-  $BCTL --timeout 5 scan le > $SCAN 2>&1
+  $BCTL --timeout 5 scan on > $SCAN 2>&1
   if [ -n "$MAC" ]; then
     clean | grep -q "$MAC" && { FOUND="$MAC"; break; }
   else
+    # 1) UUID HID в LE-рекламе (BLE HID: G20S PRO, ATV3, BPR2S…)
     F1=$(clean | grep "00001812-0000-1000-8000-00805f9b34fb" | grep -oE "[0-9A-F:]{17}" | head -1)
     [ -n "$F1" ] && { FOUND="$F1"; break; }
+    # 2) ИМЯ пульта в рекламе (G20*/Remote*/BPR*; «Device MAC Имя», имя может
+    #    быть с пробелом — новая ревизия G20SPRO рекламируется так по классике)
+    F2=$(clean | grep -E 'Device [0-9A-F:]{17} (G20|Remote|BPR)' | head -1 | grep -oE '[0-9A-F:]{17}')
+    [ -n "$F2" ] && { FOUND="$F2"; break; }
+    # 3) MAC известных пультов (может протухнуть: G20SPRO меняет MAC при сбросе)
     for k in $KNOWN; do
       clean | grep -q "$k" && { FOUND="$k"; break; }
     done
@@ -127,7 +145,7 @@ else
     $BCTL remove "$MAC" >/dev/null 2>&1
     rm -rf "/data/opt/bluetooth/$ADAPTER/$MAC" 2>/dev/null
     sleep 1
-    $BCTL --timeout 5 scan le > $SCAN 2>&1
+    $BCTL --timeout 5 scan on > $SCAN 2>&1
     clean | grep -q "$MAC" || log "   (пульт пропал из скана — зажмите комбо заново)"
     sleep 1
   done

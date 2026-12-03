@@ -134,11 +134,9 @@ public class PageStations {
                     .append(svcCell(st.optJSONObject("services"), "ap", ip, "AirPlay"))
                     .append(svcCell(st.optJSONObject("services"), "wp", ip, "лок.команды"))
                     .append(btCell(st, ip))
-                    .append(actionCell("station_check", ip, "Проверить"))
-                    .append(actionCell("station_repoint", ip, "Обновить LMS ip"))
                     .append("</tr>");
         }
-        if (rows.length() == 0) rows.append("<tr><td colspan='10'>станции не заданы — нажмите «Найти» или добавьте вручную ниже</td></tr>");
+        if (rows.length() == 0) rows.append("<tr><td colspan='8'>станции не заданы — нажмите «Найти» или добавьте вручную ниже</td></tr>");
 
         String scanBlock = lastScanRows.isEmpty() ? "" :
                 "<h3>Скан сети (" + escape(lastScanAt) + ")</h3>" +
@@ -153,15 +151,13 @@ public class PageStations {
         String inner =
                 "<fieldset><legend><b>Рутованные станции</b></legend>" +
                         "<p>Привязка станций к серверу: commandslistener шлёт локальные фразы на веб этого клиента, " +
-                        "squeezelite станции подключается к LMS. При смене IP сервера нажмите " +
-                        "<b>«Обновить LMS ip»</b> — станция перепропишет адреса на этот сервер и перезапустит " +
-                        "сервисы (если IP уже этот — просто рестарт). Ничего автоматического не происходит.</p>" +
+                        "squeezelite станции подключается к LMS. Кнопка <b>«Обновить»</b> обновляет статус всех станций " +
+                        "и, если IP сервера сменился, перепрописывает адреса на этот сервер и перезапускает сервисы " +
+                        "(актуальная привязка — не трогается). Ничего автоматического не происходит.</p>" +
                         "<table border='1' cellpadding='4' cellspacing='0'>" +
-                        "<tr><th>Станция</th><th>Адрес</th><th>Комната</th><th>Плеер (пульт)</th><th>squeezelite</th><th>AirPlay</th><th>лок.команды</th><th>пульт</th><th></th><th></th></tr>" + rows + "</table>" +
-                        "<form method='POST' action='/form' style='display:inline'><input type='hidden' name='action' value='station_check'>" +
-                        "<input type='hidden' name='station_ip' value='ALL'><button type='submit'>Проверить ВСЕ</button></form> " +
-                        "<form method='POST' action='/form' style='display:inline'><input type='hidden' name='action' value='station_repoint'>" +
-                        "<input type='hidden' name='station_ip' value='ALL'><button type='submit'>Обновить LMS ip ВСЕ</button></form>" +
+                        "<tr><th>Станция</th><th>Адрес</th><th>Комната</th><th>Плеер (пульт)</th><th>squeezelite</th><th>AirPlay</th><th>лок.команды</th><th>пульт</th></tr>" + rows + "</table>" +
+                        "<form method='POST' action='/form' style='display:inline'><input type='hidden' name='action' value='station_update'>" +
+                        "<button type='submit'>Обновить</button></form>" +
                         (lastResult.isEmpty() ? "" :
                                 "<h3>Результат последней операции</h3><pre>" + escape(lastResult) + "</pre>") +
                         "</fieldset>" +
@@ -304,6 +300,36 @@ public class PageStations {
         return context;
     }
 
+    /** Кнопка «Обновить»: по всем станциям — свежий статус + УСЛОВНЫЙ репойнт
+     *  (адреса перепрописываются на этот сервер ТОЛЬКО если протухли, актуальная
+     *  привязка не трогается). Заменяет «Проверить ВСЕ» и «Обновить LMS ip ВСЕ». */
+    public static Context update(Context context) {
+        JSONObject root = read();
+        String pass = root.optString("sshPassword", "");
+        JSONArray stations = root.optJSONArray("stations");
+        StringBuilder out = new StringBuilder();
+        int done = 0;
+        for (int i = 0; stations != null && i < stations.length(); i++) {
+            JSONObject st = stations.optJSONObject(i);
+            if (st == null) continue;
+            String ip = st.optString("ip", "");
+            if (ip.isEmpty()) continue;
+            String res = sshExec(ip, st.optInt("port", 2222), pass,
+                    scriptStatus() + "\n" + scriptUpdate(Main.myIp));
+            out.append("=== ").append(st.optString("name", ip)).append(" (").append(ip).append(") ===\n")
+                    .append(res).append('\n');
+            applyStatus(root, st, res);
+            done++;
+        }
+        if (done == 0) out.append("станции не заданы — добавьте ниже");
+        write(root);
+        lastResult = out.toString() + roomSyncResult;
+        roomSyncResult = "";
+        log.info("STATIONS update ALL:\n" + lastResult);
+        render(context);
+        return context;
+    }
+
     /** Включить/выключить сервис на станции (только старт/стоп установленного). service: sq|ap|wp|bt. */
     public static Context service(Context context, String ip, String service, String state) {
         JSONObject root = read();
@@ -321,6 +347,28 @@ public class PageStations {
             lastResult = "=== " + st.optString("name", ip) + " (" + ip + "): " + title
                     + " → " + (on ? "ВКЛ" : "ВЫКЛ") + " ===\n" + res;
             log.info("STATIONS service " + ip + " " + service + " " + state);
+        }
+        render(context);
+        return context;
+    }
+
+    /** Кнопка «удалить» у фичи (squeezelite/AirPlay/лок.команды): ПОЛНОЕ удаление
+     *  со станции — процессы + init-скрипты (/etc/init.d и /data/opt/disabled) +
+     *  файлы фичи, затем свежий статус. */
+    public static Context serviceRemove(Context context, String ip, String service) {
+        JSONObject root = read();
+        String pass = root.optString("sshPassword", "");
+        JSONObject st = findByIp(root.optJSONArray("stations"), ip);
+        if (ip == null || ip.isBlank() || st == null) {
+            lastResult = "станция не найдена: " + ip;
+        } else {
+            String title = "sq".equals(service) ? "squeezelite" : "ap".equals(service) ? "AirPlay" : "лок.команды";
+            String res = sshExec(ip, st.optInt("port", 2222), pass,
+                    scriptServiceRemove(service) + "\n" + scriptStatus());
+            applyStatus(root, st, res);
+            write(root);
+            lastResult = "=== " + st.optString("name", ip) + " (" + ip + "): " + title + " — ФИЧА УДАЛЕНА ===\n" + res;
+            log.info("STATIONS service-remove " + ip + " " + service);
         }
         render(context);
         return context;
@@ -411,6 +459,34 @@ public class PageStations {
     }
 
     /**
+     * «Обновить» (условный репойнт): собрать IP из LMS=/SAC= commandslistener и
+     * S98squeeze; каждый НЕ совпадающий с текущим IP сервера — перепрописать
+     * (sed) и перезапустить сервисы. Всё актуально — станцию не трогаем.
+     */
+    static String scriptUpdate(String newIp) {
+        return "WP=/data/opt/bin/commandslistener.sh\n"
+                + "NEW=" + newIp + "\n"
+                + "IPS=$( { grep -hE '^(LMS|SAC)=' \"$WP\" 2>/dev/null; cat /etc/init.d/S98squeeze 2>/dev/null; } | grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+' | sort -u)\n"
+                + "STALE=$(echo \"$IPS\" | grep -vx \"$NEW\" | tr '\\n' ' ')\n"
+                + "if [ -n \"$STALE\" ]; then\n"
+                + "  echo \"репойнт: $STALE-> $NEW\"\n"
+                + "  for o in $STALE; do\n"
+                + "    sed -i \"s/$o/$NEW/g\" \"$WP\"\n"
+                + "    mount -o remount,rw / 2>/dev/null\n"
+                + "    sed -i \"s/$o/$NEW/g\" /etc/init.d/S98squeeze 2>/dev/null\n"
+                + "    mount -o remount,ro / 2>/dev/null\n"
+                + "  done\n"
+                + "  /etc/init.d/S98squeeze stop 2>/dev/null; sleep 1; /etc/init.d/S98squeeze start 2>/dev/null\n"
+                + "  ps | grep 'commandslistene[r]' | awk '{print $1}' | xargs kill 2>/dev/null; sleep 1\n"
+                + "  /etc/init.d/S97cmdlistener start 2>/dev/null; sleep 2\n"
+                + "  echo 'адреса заменены, сервисы перезапущены'\n"
+                + "  echo '--- теперь:'; grep -E '^LMS=|^SAC=' \"$WP\" 2>/dev/null\n"
+                + "else\n"
+                + "  echo \"привязка актуальна ($NEW)\"\n"
+                + "fi\n";
+    }
+
+    /**
      * Вкл/выкл сервиса на станции (только старт/стоп установленного):
      * off = stop + kill + перенос init-скрипта в /data/opt/disabled (автостарт снят, rootfs RO);
      * on = возврат init-скрипта в /etc/init.d + start. service: sq | ap | wp.
@@ -469,6 +545,46 @@ public class PageStations {
                 + "else\n"
                 + "  echo 'init-скрипта в /etc/init.d нет'\n"
                 + "fi\n";
+    }
+
+    /**
+     * ПОЛНОЕ удаление фичи со станции: stop init + процессы + init-скрипты
+     * (/etc/init.d и /data/opt/disabled, rootfs RO — remount rw на время) +
+     * файлы фичи. service: sq | ap | wp (бинари-хелперы alice_ipc_mon/tcpcat у wp
+     * оставляем — без скриптов ничего не делают, уходят вместе с payload).
+     */
+    static String scriptServiceRemove(String service) {
+        String init;
+        String extraKill;
+        String rmFiles;
+        switch (service == null ? "wp" : service) {
+            case "sq":
+                init = "S98squeeze";
+                extraKill = "killall squeezelite 2>/dev/null";
+                rmFiles = "rm -f /data/opt/bin/squeezelite";
+                break;
+            case "ap":
+                init = "S99zairplay-lite1";
+                extraKill = "killall shairport-sync 2>/dev/null; killall nqptp 2>/dev/null; "
+                        + "killall avahi-daemon 2>/dev/null; killall avahi 2>/dev/null";
+                rmFiles = "rm -rf /data/opt/airplay";
+                break;
+            default:
+                init = "S97cmdlistener";
+                extraKill = "ps | grep -E 'commandslistene[r]|whatplay[s]' | awk '{print $1}' | xargs -r kill 2>/dev/null; "
+                        + "killall alice_ipc_mon tcpcat 2>/dev/null";
+                rmFiles = "rm -f /data/opt/bin/commandslistener.sh /data/opt/bin/whatplays.sh";
+        }
+        return "I=/etc/init.d/" + init + "\n"
+                + "D=/data/opt/disabled\n"
+                + "[ -f \"$I\" ] && $I stop 2>/dev/null\n"
+                + extraKill + "\n"
+                + "sleep 1\n"
+                + "mount -o remount,rw / 2>/dev/null\n"
+                + "rm -f $I $D/" + init + " 2>/dev/null\n"
+                + "mount -o remount,ro / 2>/dev/null\n"
+                + rmFiles + "\n"
+                + "echo 'удалено: init " + init + " + файлы фичи'\n";
     }
 
     /**
@@ -738,7 +854,7 @@ public class PageStations {
 
     // ==================== UI-помощники ====================
 
-    /** Ячейка таблицы сервисов: ▶ работает [Выкл] / ● установлен [Вкл] / — / ? (статус не запрашивался). */
+    /** Ячейка таблицы сервисов: ▶ работает [Выкл] [удалить] / ● установлен [Вкл] [удалить] / — / ? (статус не запрашивался). */
     private static String svcCell(JSONObject services, String key, String ip, String title) {
         if (services == null || !services.has(key))
             return "<td title='" + title + "'><span style='color:#888'>?</span></td>";
@@ -747,11 +863,22 @@ public class PageStations {
         boolean run = s != null && s.optBoolean("run", false);
         if (run)
             return "<td title='" + title + "'><span style='color:green'>▶ работает</span><br>"
-                    + svcForm(ip, key, "off", "Выкл") + "</td>";
+                    + svcForm(ip, key, "off", "Выкл") + " " + svcRemoveForm(ip, key, title) + "</td>";
         if (inst)
             return "<td title='" + title + "'><span style='color:#b8860b'>● установлен</span><br>"
-                    + svcForm(ip, key, "on", "Вкл") + "</td>";
+                    + svcForm(ip, key, "on", "Вкл") + " " + svcRemoveForm(ip, key, title) + "</td>";
         return "<td title='" + title + "'><span style='color:#888'>—</span></td>";
+    }
+
+    /** Кнопка «удалить» у фичи: ПОЛНОЕ удаление со станции (процессы + init + файлы), с подтверждением. */
+    private static String svcRemoveForm(String ip, String service, String title) {
+        return "<form method='POST' action='/form' style='display:inline'>"
+                + "<input type='hidden' name='action' value='station_service_remove'>"
+                + "<input type='hidden' name='station_ip' value='" + escape(ip) + "'>"
+                + "<input type='hidden' name='station_service' value='" + service + "'>"
+                + "<button type='submit' style='font-size:x-small'"
+                + " onclick=\"return confirm('Удалить " + escape(title) + " со станции ПОЛНОСТЬЮ? (файлы + автозапуск; вернуть — только переустановкой)')\">"
+                + "удалить</button></form>";
     }
 
     /** Ячейка пульта: статус (▶ работает/● установлен/—), список пультов с кнопкой

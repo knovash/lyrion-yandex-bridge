@@ -77,6 +77,12 @@ public class ProcessForm {
                 case "station_bt_remove": // отвязать BT-пульт от станции (бонд + bt.conf + слушатель)
                     PageStations.btRemove(context, bodyMap.get("station_ip"), bodyMap.get("station_mac"));
                     break;
+                case "station_update": // «Обновить»: статус всех станций + условный репойнт (только протухших)
+                    PageStations.update(context);
+                    break;
+                case "station_service_remove": // полное удаление фичи (sq|ap|wp) со станции
+                    PageStations.serviceRemove(context, bodyMap.get("station_ip"), bodyMap.get("station_service"));
+                    break;
                 case statusbar_refresh:
                     PageIndex.refresh((HashMap<String, String>) bodyMap);
                     context.setRedirect("/");
