@@ -22,10 +22,7 @@ public class SettingsTasker extends SettingsBase {
     // ---------- Булевы переключатели ----------
     public enum KeyToggle implements ToggleKey {
         TASKER_TOGGLE_REFRESH(true, "Отправлять запрос в Tasker для обновления виджетов после каждого действия"),
-        TASKER_ADD_PLAYER_NAME(false, "Добавлять имя плеера к комнате (Гостиная - HomePod)"),
-        // 01.12: мёртвая — в коде не читается нигде (греп по всему src).
-        // Веб: серая неактивная; удалить при следующей чистке кода.
-        TASKER_TOGGLE_SELECT_WIDGET(true, "При обновлении выбирать плеер на который была последняя команда", false, true);
+        TASKER_ADD_PLAYER_NAME(false, "Добавлять имя плеера к комнате (Гостиная - HomePod)");
 
         public final String description;
         public volatile boolean value;

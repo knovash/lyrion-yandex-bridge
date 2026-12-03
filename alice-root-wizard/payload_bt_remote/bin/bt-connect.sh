@@ -181,9 +181,11 @@ done
 [ -n "$NODE" ] || { log "узел не появился (лог демона: /tmp/bt-connect.log, /tmp/bt-boot.log)"; exit 3; }
 log "   УЗЕЛ: /dev/input/$NODE"
 
-# три бипа — пульт подключён (и новый, и уже спаренный)
-BEEP=/data/opt/sounds/beep.wav
-[ -s "$BEEP" ] && for b in 1 2 3; do aplay -q "$BEEP" >/dev/null 2>&1; sleep 0.3; done
+# один ДЛИННЫЙ бип — пульт подключён (и новый, и уже спаренный)
+# (было: 3×короткий beep.wav; v7: beep_long.wav из sa_client /sounds/beep_long.mp3)
+BEEP=/data/opt/sounds/beep_long.wav
+[ -s "$BEEP" ] || BEEP=/data/opt/sounds/beep.wav
+[ -s "$BEEP" ] && aplay -q "$BEEP" >/dev/null 2>&1
 
 log "5. бонд -> вендор-хранилище"
 [ "$BONDED" = "1" ] || cp -r "/data/opt/bluetooth/$ADAPTER/$MAC" "/data/bluez_data/lib/bluetooth/$ADAPTER/" 2>/dev/null
