@@ -5,9 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import knovash.saclient.utils.JsonUtils;
-import knovash.saclient.yandex.GoogleTTS;
 import knovash.saclient.yandex.PiperTTS;
-import knovash.saclient.yandex.YandexTTS;
 
 import java.time.LocalTime;
 import java.util.*;
@@ -21,7 +19,7 @@ import static knovash.saclient.web.Settings.KeyString.STRING_DEFAULT_LINK;
 import static knovash.saclient.web.Settings.KeyToggle.*;
 import static knovash.saclient.web.SettingsVoice.KeyToggle.*;
 import static knovash.saclient.web.SettingsVoice.KeyValue.*;
-import static knovash.saclient.yandex.YandexTTS.waitForPlaybackCompletion;
+import static knovash.saclient.yandex.PiperTTS.waitForPlaybackCompletion;
 
 @Log4j2
 @Data
@@ -1258,43 +1256,21 @@ public class Player {
         if (!VOICE_TOGGLE_VOICE_TO_LMS.value || text == null) return this;
         if (restorePlaylist) this.savePlaylistScript(); // сохранить плейлист перед уведомлением
         if (restoreSync && !restorePlaylist) this.saveSyncScript(); // сохранить только группу
-        this.savedPlaylistVolume = this.volumeGet(); // сохранить громкость
         this.unsync();
         this.pause();
 
-        if (VOICE_TOGGLE_VOLUME_AMP_LMS.value) {
-            int volume = this.valueVolumeByTime() + 10; // громкость уведомления по времени + 10
-            this.volumeSetHardAsync(String.valueOf(volume), 300, 3); // громкость для уведомления
-        }
-
-        if (VOICE_TOGGLE_TTS_PIPER.value) {
-            this.playFile(PiperTTS.textToVoiceFile(text)); // локальный синтез (без облака и ключей)
-            log.info("***** WAIT " + PiperTTS.duration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value);
-            this.waitMilSeconds((int) (PiperTTS.duration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value));
-            waitForPlaybackCompletion(this, VOICE_VALUE_WAIT_FOR_NOTIFICATION_COMPLITED.value);
-        }
-        if (VOICE_TOGGLE_TTS_GOOGLE.value) {
-            this.playFile(GoogleTTS.textToVoiceFile(text)); // генерация через Google
-            log.info("***** WAIT " + GoogleTTS.duration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value);
-            this.waitMilSeconds((int) (GoogleTTS.duration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value));
-            waitForPlaybackCompletion(this, VOICE_VALUE_WAIT_FOR_NOTIFICATION_COMPLITED.value);
-
-        }
-        if (VOICE_TOGGLE_TTS_YANDEX.value) {
-            this.playFile(YandexTTS.textToVoiceFile(text)); // воспроизведение уведомления
-            log.info("***** WAIT " + YandexTTS.duration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value);
-            this.waitMilSeconds((int) (YandexTTS.duration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value));
-            waitForPlaybackCompletion(this, VOICE_VALUE_WAIT_FOR_NOTIFICATION_COMPLITED.value); // дождаться завершения уведомления
-        }
+        // v1.16: TTS-движок уведомлений через LMS — всегда локальный Piper
+        // (Google/Yandex API-движки и усиление громкости выпилены:
+        // громкость уведомления = текущая громкость плеера, как есть)
+        this.playFile(PiperTTS.textToVoiceFile(text)); // локальный синтез (без облака и ключей)
+        log.info("***** WAIT " + PiperTTS.duration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value);
+        this.waitMilSeconds((int) (PiperTTS.duration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value));
+        waitForPlaybackCompletion(this, VOICE_VALUE_WAIT_FOR_NOTIFICATION_COMPLITED.value);
         log.info("***** WAIT FINISH");
-
-        if (VOICE_TOGGLE_VOLUME_AMP_LMS.value) this.volumeSet(this.savedPlaylistVolume); // громкость восстановить
 
         this.playlistClear();
         if (restorePlaylist) this.restorePlaylistScript(restoreSync); // восстановить плейлист до уведомления
         if (!restorePlaylist || restoreSync) this.restoreSyncScript(); // восстановить плейлист до уведомления
-
-        if (VOICE_TOGGLE_VOLUME_AMP_LMS.value) this.volumeSetHardAsync(this.savedPlaylistVolume, 500, 6);
 
         log.info(finish);
         return this;

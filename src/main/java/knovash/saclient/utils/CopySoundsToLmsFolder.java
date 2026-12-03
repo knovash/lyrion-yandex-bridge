@@ -1,7 +1,7 @@
 package knovash.saclient.utils;
 
 import lombok.extern.log4j.Log4j2;
-import knovash.saclient.yandex.YandexTTS;
+
 
 import java.io.File;
 import java.io.IOException;
@@ -26,7 +26,7 @@ public class CopySoundsToLmsFolder {
             return;
         }
 
-        URL soundsUrl = YandexTTS.class.getClassLoader().getResource("sounds");
+        URL soundsUrl = CopySoundsToLmsFolder.class.getClassLoader().getResource("sounds");
         if (soundsUrl == null) {
             log.warn("Папка 'sounds' не найдена в ресурсах");
             return;

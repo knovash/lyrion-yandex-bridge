@@ -35,13 +35,47 @@ public class PiperTTS {
         }
 
         // Длительность по тексту (ffmpeg/ffprobe удалены): ~14 симв/сек, минимум 2 сек
-        duration = YandexTTS.estimateDuration(text);
+        duration = estimateDuration(text);
         log.info("********* DURATION " + duration);
 
         // 05.11 фикс: отдаём wav с самого клиента (:localPort), порт 8010 не существует
         String httpUrl = "http://" + Main.myIp + ":" + Main.config.localPort + "/music/speech_piper.wav";
         log.info("VOICE:" + httpUrl);
         return httpUrl;
+    }
+
+    /* v1.16: переехали из YandexTTS (класс удалён вместе с Google/Yandex
+     * облачными TTS-движками — уведомления через LMS всегда локальный Piper). */
+
+    /** Оценка длительности речи по тексту: русская речь ~14 символов/сек,
+     * минимум 2 сек. Только для ожидания завершения уведомления — точность
+     * не критична. */
+    public static double estimateDuration(String text) {
+        if (text == null || text.isEmpty()) return 2;
+        return Math.max(2, text.length() / 14.0);
+    }
+
+    /** Ждать, пока плеер LMS перестанет играть (уведомление закончилось),
+     * максимум timeoutMaxSeconds секунд. */
+    public static void waitForPlaybackCompletion(knovash.saclient.lms.Player player, int timeoutMaxSeconds) {
+        int attempts = timeoutMaxSeconds / 2;
+        for (int i = 0; i < attempts; i++) {
+            String mode = player.mode();
+            if (mode == null) {
+                log.warn("Не удалось получить статус плеера, прерываем ожидание");
+                break;
+            }
+            if (!"play".equals(mode)) {
+                return;
+            }
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        log.warn("Таймаут ожидания завершения уведомления ({} сек)", timeoutMaxSeconds);
     }
 
     /**

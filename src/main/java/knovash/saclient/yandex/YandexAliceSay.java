@@ -11,7 +11,6 @@ import java.util.regex.Pattern;
 
 import static knovash.saclient.web.SettingsVoice.KeyString.VOICE_STRING_YA_COOKIES;
 import static knovash.saclient.web.SettingsVoice.KeyToggle.VOICE_TOGGLE_SAY_ALICE;
-import static knovash.saclient.web.SettingsVoice.KeyToggle.VOICE_TOGGLE_TTS_PIPER;
 
 /*
  * Озвучка произвольного текста НАСТОЯЩИМ голосом Алисы на колонке.
@@ -44,9 +43,9 @@ public class YandexAliceSay {
             return "ALICE ok";
         } catch (Exception e) {
             log.error("ALICE SAY ошибка: " + e.getMessage());
-            // v1.13.1: фолбэк на Piper только когда движок Piper включён
-            // (на слабых боксах piper не запускается — не тратим 60с и не рискуем OOM)
-            String p = VOICE_TOGGLE_TTS_PIPER.value ? piper(text) : null;
+            // v1.16: фолбэк на локальный Piper безусловно (гейт TTS_PIPER выпилен;
+            // на боксах без piper piper(text) вернёт null — просто без фолбэка)
+            String p = piper(text);
             if (p != null) {
                 log.info("фолбэк на Piper (причина: " + e.getMessage() + ")");
                 return p; // чистый "PIPER <url>" — скрипт скачает и сыграет
