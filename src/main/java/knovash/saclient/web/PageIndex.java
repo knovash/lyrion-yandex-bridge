@@ -54,13 +54,13 @@ public class PageIndex {
                 "<p><a href=/players>Настройки плееров LMS</a></p>" +
                 "<p><a href=/settings_buttons>Настройки устройств-действий в УДЯ</a></p>" +
                 "<p><a href=/settings_voice>Настройки голосовых уведомлений</a></p>" +
-                "<p><a href=/ya_cookies>Настройка cookies для TTS через Алису</a></p>" +
+                "<p><a href=/ya_cookies>Настройки cookies для голосовых уведомлений</a></p>" +
                 "<p><a href=/stations>Настройки root яндекс колонок</a></p>" +
                 "<p><a href=/local_commands>Настройки собственных команд Алисы</a></p>" +
                 "<p><a href=/stations?bt=1>Настройки BT пульта</a></p>" +
                 "<p><a href=/settings_tasker>Настройки Tasker</a></p>" +
-                "<p><a href=/requests target=\"_blank\" rel=\"noopener noreferrer\">История голосовых запросов</a></p>" +
                 "<p><a href=/settings>Настройки тестовые</a></p>" +
+                "<p><a href=/requests target=\"_blank\" rel=\"noopener noreferrer\">История голосовых запросов</a></p>" +
                 "";
         String page = pageOuter(pageInner, "Lyrion Yandex Bridge", "Lyrion Yandex Bridge");
         return page;
@@ -72,11 +72,11 @@ public class PageIndex {
                 "<legend><b>" + "Информация" + "</b></legend>" +
                 "<table style=\"width:100%\">" +
                 "<tr><td style=\"width:26%; padding:2px 6px; vertical-align:top;\"><b>LMS players</b></td><td style=\"padding:2px 6px;\">" + infoLmsPlayers() + "</td></tr>" +
-                "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Yandex</b></td><td style=\"padding:2px 6px;\">" + infoUserYandex() + "</td></tr>" +
                 "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Music devices in plugin</b></td><td style=\"padding:2px 6px;\">" + indexMusicDevicesLocal() + "</td></tr>" +
                 "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Music devices in Yandex</b></td><td style=\"padding:2px 6px;\">" + indexMusicDevicesYanex() + "</td></tr>" +
+                "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>CloudBridge</b></td><td style=\"padding:2px 6px;\">" + infoCloudStatus() + "</td></tr>" +
+                "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Yandex</b></td><td style=\"padding:2px 6px;\">" + infoUserYandex() + "</td></tr>" +
                 "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Spotify</b></td><td style=\"padding:2px 6px;\">" + infoUserSpoty() + "</td></tr>" +
-                "<tr><td style=\"padding:2px 6px; vertical-align:top;\"><b>Cloud</b></td><td style=\"padding:2px 6px;\">" + infoCloudStatus() + "</td></tr>" +
                 "</table>" +
                 "<form method='POST' action='/form'>" +
                 "<input name='action' type='hidden'  value='statusbar_refresh'>" +
@@ -90,14 +90,8 @@ public class PageIndex {
         if (config.spotifyAccessToken == null || config.spotifyAccessToken.isEmpty())
             return "<a href=/auth_spotify target=\"_blank\" rel=\"noopener noreferrer\">Авторизация в Spotify</a>";
 
-        long now = System.currentTimeMillis();
-        long timeLeft = config.spotifyExpiresAt - now;
-        Duration d = Duration.ofMillis(timeLeft);
-        long hours = d.toHours();
-        long minutes = d.toMinutesPart();   // Java 9+
         String user = StatusJson.spotifyUserCached();
-        return "<span style='color: green;'>подключен</span>" + (user != null && !user.isEmpty() ? " " + user : "")
-                + (" (" + hours + "ч " + minutes + "м)");
+        return "<span style='color: green;'>подключен</span>" + (user != null && !user.isEmpty() ? " " + user : "");
     }
 
     private static String infoUserYandex() {
