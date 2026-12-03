@@ -21,7 +21,10 @@ public class SettingsVoice extends SettingsBase {
     // ---------- Булевы переключатели ----------
     public enum KeyToggle implements ToggleKey {
 
-        VOICE_TOGGLE_VOICE_TO_LMS(true, "Голосовые уведомления через плеер в LMS"),
+        // v1.16: по умолчанию ВЫКЛ — уведомления идут через Алису (voice_say,
+        // переключатель alice/piper на странице плагина); LMS-плееры озвучивают
+        // ответы только при явном включении здесь.
+        VOICE_TOGGLE_VOICE_TO_LMS(false, "Голосовые уведомления через плеер в LMS"),
         VOICE_TOGGLE_LMS_SAY_CHANNEL_NAME(false, "Говорить включаю канал <название канала>"),
         // 10.11: озвучка ответов фраз нативным голосом Алисы через облачный
         // сценарий УДЯ (devices.capabilities.quasar/tts); выкл — локальный Piper.
@@ -119,9 +122,12 @@ public class SettingsVoice extends SettingsBase {
         // v1.16: СКРЫТО — путь пишется установщиком плагина (setup-piper.sh),
         // читается PiperTTS; на странице не показываем.
         VOICE_STRING_PIPER_BIN("piper", "Piper: команда или путь к бинарнику piper", true),
-        VOICE_STRING_PIPER_VOICE("", "Piper: путь к голосу .onnx (напр. ru_RU-irina-medium.onnx)"),
+        VOICE_STRING_PIPER_VOICE("", "Piper: путь к голосу .onnx (напр. ru_RU-irina-medium.onnx)", true),
         // cookies аккаунта Яндекса для облачного TTS-сценария (Session_id=...; yandexuid=...)
-        VOICE_STRING_YA_COOKIES("---", "Яндекс cookies для голоса Алисы (Session_id=...; yandexuid=...)");
+        // v1.16: СКРЫТО — управляется на отдельной странице /ya_cookies
+        // («Настройки cookies для голосовых уведомлений»: вставка/парсер/вход
+        // по коду с телефона) — тут не дублируем.
+        VOICE_STRING_YA_COOKIES("---", "Яндекс cookies для голоса Алисы (Session_id=...; yandexuid=...)", true);
 
         public final String description;
         public volatile String value;
