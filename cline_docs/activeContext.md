@@ -1,5 +1,27 @@
 # Active Context — что сейчас
 
+## 03.12 (10:0x) АУДИТ ВСЕЙ СИСТЕМЫ: найдено и починено
+- ГЛАВНОЕ: cloud WS БЫЛ отвален (status.json connected=false; в
+  client-stdout.log цикл «WebSocketHandshakeException» + «WS closed: 1006»)
+  после ночного рестарта облака Amvera (instanceToken отвергнут в 00:2x).
+  Облако живо (HTTP 200, sa-ws-server running), но клиент застревал в
+  неудачном handshake-цикле. ПОЧИНЕНО рестартом клиента (kill java +
+  systemctl restart lyrionmusicserver) → connected:true. БЭКЛОГ-ФИКС:
+  CloudClient реконнект после отвергнутого instanceToken (сейчас может
+  застревать до перезапуска). Диагностика рецидива: status.json
+  cloud.connected=false + grep WebSocketHandshake client-stdout.log.
+- Станции: .113 btkeys-grab v4→v5 (Search-озвучка теперь везде);
+  .110 bt.conf нормализован (server-строка + ROOM-ONLY «default Душ» —
+  был легаси «default HomePod2 Душ» без server).
+- ХВОСТЫ (решение владельца): (1) squeeze-alice.service на .131 —
+  легаси-зомби (/opt/squeeze-alice-1.0, вечный рестарт-цикл: не может
+  занять 8888) — кандидат на systemctl disable --now; (2) BPR2S
+  (c4:2e:c3:e1:f9:c4): строки в bt.conf .105(Веранда)+.113(Гараж),
+  бондов НЕТ — слушатели ждут зря: спарить где нужно (bt-connect) или
+  вычистить (bt-remove).
+- Прочее зелёное: LMS active, плагин 1.14.6, УДЯ+Spotify loggedIn,
+  5 плееров, 5 Лайтов (рут/OTA/сервисы), логи станций без ошибок.
+
 ## 02.12 (16:5x-17:0x) АУДИТ РУТ+OTA: ВСЕ 5 ЛАЙТОВ ЗАЩИЩЕНЫ
 - nmap :2222 → Лайты: .105 (Веранда, LG…78b), .110 (LY…1bc4b),
   .113 (LP…a6da, включён владельцем позже — проверен: полная защита),
