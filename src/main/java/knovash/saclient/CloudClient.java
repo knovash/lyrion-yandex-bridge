@@ -9,7 +9,9 @@ import knovash.saclient.utils.Parser;
 
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
 import java.nio.ByteBuffer;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -19,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
 
 public class CloudClient {
 
@@ -31,6 +34,7 @@ public class CloudClient {
     private volatile boolean running = true;
     private volatile int generation = 0;   // поколение цикла: restart инкрементит — старый поток обязан выйти
     private volatile boolean instanceTokenRejected;
+    private volatile int handshakeFailures;   // подряд идущие отказы WS-handshake
     private volatile Thread thread;
     private final Object lock = new Object();
 
@@ -89,7 +93,18 @@ public class CloudClient {
         // ЛОКАЛЬНАЯ ссылка: поток следит и пингует ТОЛЬКО своё соединение — поле ws
         // (для ответов серверу) может указывать на чужое при наложении рестартов
         // (баг double-connect: старый поток ждал чужое соединение и не замечал свою смерть).
-        WebSocket conn = future.get();
+        WebSocket conn;
+        try {
+            conn = future.get();
+        } catch (ExecutionException e) {
+            // v1.16: отказ НА РУКОПОЖАТИИ — это тоже «instanceToken не признан»
+            // (рестарт облака теряет реестр ДО установления соединения, close 1008
+            // не приходит вообще). Без этого — вечный цикл handshake-ошибок
+            // с мёртвым instanceToken (инцидент аудита 02.12).
+            onHandshakeFailed(e.getCause());
+            throw e;
+        }
+        handshakeFailures = 0;
         ws = conn;
         log("CONNECTED TO " + config.serverWsUrl);
 
@@ -126,6 +141,29 @@ public class CloudClient {
         if (instanceTokenRejected && notEmpty(yx)) return yx;
         if (notEmpty(ins)) return ins;
         return notEmpty(yx) ? yx : null;
+    }
+
+    /**
+     * v1.16: обработка отказа WS-рукопожатия. 401/403 на upgrade = облако не
+     * узнало instanceToken (рестарт теряет in-memory реестр) — эквивалент
+     * close 1008: немедленно помечаем instanceTokenRejected, следующий заход
+     * пойдёт с Яндекс access_token (см. wsToken()). Нестандартные коды/прочие
+     * ошибки сети — та же пометка после 5 отказов ПОДРЯД (страховка от
+     * нестандартного поведения прокси, Amvera ingress).
+     */
+    private void onHandshakeFailed(Throwable cause) {
+        handshakeFailures++;
+        int sc = 0;
+        if (cause instanceof WebSocketHandshakeException) {
+            HttpResponse<?> resp = ((WebSocketHandshakeException) cause).getResponse();
+            sc = resp == null ? 0 : resp.statusCode();
+        }
+        boolean authReject = sc == 401 || sc == 403;
+        if (authReject || handshakeFailures >= 5) {
+            instanceTokenRejected = true;
+            log("WS handshake fail #" + handshakeFailures + " (status " + sc
+                    + ") — instanceToken отвергнут, следующий заход с yandexToken");
+        }
     }
 
     private static boolean notEmpty(String s) {

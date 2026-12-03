@@ -20,7 +20,7 @@ my $prefs      = preferences('plugin.lyrionyandexbridge');
 my $server     = preferences('server');
 my $log        = logger('plugin.lyrionyandexbridge');
 
-my $jarName      = 'lyrion-yandex-bridge-1.15.jar';
+my $jarName      = 'lyrion-yandex-bridge-1.16.jar';
 my $pluginModule = 'Plugins::LyrionYandexBridge::Plugin';
 my $pidFile;
 
