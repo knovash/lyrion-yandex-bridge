@@ -74,6 +74,9 @@ public class ProcessForm {
                 case "station_bt_connect": // подключить пульт (bt-connect.sh в фоне)
                     PageStations.btConnect(context, bodyMap.get("station_ip"));
                     break;
+                case "station_bt_remove": // отвязать BT-пульт от станции (бонд + bt.conf + слушатель)
+                    PageStations.btRemove(context, bodyMap.get("station_ip"), bodyMap.get("station_mac"));
+                    break;
                 case statusbar_refresh:
                     PageIndex.refresh((HashMap<String, String>) bodyMap);
                     context.setRedirect("/");

@@ -281,6 +281,29 @@ public class PageStations {
         return context;
     }
 
+    /** Кнопка «удалить» у пульта: отвязать от станции (бонд + слушатель + bt.conf),
+     *  затем свежий статус станции. mac — любой регистр (бонды — верхний, bt.conf — нижний). */
+    public static Context btRemove(Context context, String ip, String mac) {
+        JSONObject root = read();
+        String pass = root.optString("sshPassword", "");
+        JSONObject st = findByIp(root.optJSONArray("stations"), ip);
+        if (ip == null || ip.isBlank() || st == null
+                || mac == null || !mac.matches("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")) {
+            lastResult = "станция или пульт не найдены: " + ip + " / " + mac;
+            log.warn("STATIONS bt-remove bad request: " + ip + " / " + mac);
+        } else {
+            String res = sshExec(ip, st.optInt("port", 2222), pass,
+                    scriptBtRemove(mac) + "\n" + scriptStatus());
+            applyStatus(root, st, res);
+            write(root);
+            lastResult = "=== " + st.optString("name", ip) + " (" + ip + "): пульт "
+                    + mac.toUpperCase() + " отвязан (бонд + слушатель + bt.conf) ===\n" + res;
+            log.info("STATIONS bt-remove " + ip + " " + mac);
+        }
+        render(context);
+        return context;
+    }
+
     /** Включить/выключить сервис на станции (только старт/стоп установленного). service: sq|ap|wp|bt. */
     public static Context service(Context context, String ip, String service, String state) {
         JSONObject root = read();
@@ -360,9 +383,31 @@ public class PageStations {
                 + "echo \"BT_RUN=$(ps | grep -q 'btrc[v]' && echo 1 || echo 0)\"\n"
                 + "echo \"BT_REMOTES=$(grep -vcE '^#|^$|server|default' /data/opt/bt.conf 2>/dev/null || echo 0)\"\n"
                 + "echo \"BT_CONF=$(grep -vE '^#|^$' /data/opt/bt.conf 2>/dev/null | tr '\n' '|')\"\n"
-                + "NAMES=$(for D in /opt/var/lib/bluetooth/*/; do for M in $(ls \"$D\" 2>/dev/null | grep -E ^[0-9A-F:]{17}$); do grep -h ^Name= \"$D$M/info\" 2>/dev/null | cut -d= -f2; done; done | sort -u | paste -sd,)\n"
-                + "echo \"BT_NAMES=$NAMES\"\n"
+                + "BONDS=$(for D in /opt/var/lib/bluetooth/*/; do for M in $(ls \"$D\" 2>/dev/null | grep -E ^[0-9A-F:]{17}$); do N=$(grep -h ^Name= \"$D$M/info\" 2>/dev/null | cut -d= -f2); echo \"$M ${N:-?}\"; done; done | sort -u | paste -sd,)\n"
+                + "echo \"BT_BONDS=$BONDS\"\n"
                 + "echo \"PROCS=$(ps | grep -cE 'commandslistene[r]|squeezelite')\"\n";
+    }
+
+    /**
+     * Отвязка BT-пульта от станции (кнопка «удалить»): самодостаточный аналог bt-remove.sh v3.
+     * ВАЖНО: живые бонды лежат в /opt/var/lib/bluetooth (вендор bluez), а bt-remove.sh v2
+     * на станциях ищет их в /data/opt/bluetooth и «не находит» — поэтому не завязываемся
+     * на станционный скрипт. Гасит: бонд (все хранилища), слушателя + супервизор,
+     * btmgmt-whitelist, heartbeat, строку bt.conf (пульт-«призрак» без бонда тоже вычищается).
+     */
+    static String scriptBtRemove(String mac) {
+        return "M=" + mac.toUpperCase() + "\n"
+                + "U=" + mac.toLowerCase() + "\n"
+                + "echo \"отвязываю $M (бонд + слушатель + bt.conf)...\"\n"
+                + "/opt/bin/bluetoothctl disconnect \"$M\" >/dev/null 2>&1\n"
+                + "/opt/bin/bluetoothctl remove \"$M\" >/dev/null 2>&1\n"
+                + "for D in /opt/var/lib/bluetooth/*/ /data/opt/bluetooth/*/ /data/bluez_data/lib/bluetooth/*/; do rm -rf \"$D$M\" 2>/dev/null; done\n"
+                + "for p in $(ps | grep -E \"btke[y]s-(grab|listener)[.]sh $U|btrc[v] $U\" | awk '{print $1}'); do kill -9 $p 2>/dev/null; done\n"
+                + "if [ -x /opt/bin/btmgmt ]; then printf 'del-device %s\\n' \"$M\" | /opt/bin/btmgmt >/dev/null 2>&1 & BP=$!; i=0; while [ $i -lt 5 ] && kill -0 $BP 2>/dev/null; do sleep 1; i=$((i+1)); done; kill -9 $BP 2>/dev/null; fi\n"
+                + "rm -f \"/tmp/bt.status.$(echo $U | tr ':' '.')\" 2>/dev/null\n"
+                + "[ -f /data/opt/bt.conf ] && { grep -v \"^$U \" /data/opt/bt.conf >/tmp/bt.conf.x 2>/dev/null; cp /tmp/bt.conf.x /data/opt/bt.conf; }\n"
+                + "echo '--- bt.conf теперь:'\n"
+                + "grep -vE '^#|^$' /data/opt/bt.conf 2>/dev/null\n";
     }
 
     /**
@@ -615,7 +660,8 @@ public class PageStations {
                 .put("wp", new JSONObject().put("inst", "1".equals(kv.get("WP_INST"))).put("run", "1".equals(kv.get("WP_RUN"))));
         st.put("services", svc);
         st.put("btRemotes", kv.getOrDefault("BT_REMOTES", "0"));
-        st.put("btNames", kv.getOrDefault("BT_NAMES", ""));
+        st.put("btBonds", kv.getOrDefault("BT_BONDS", "")); // «MAC Имя» через запятую — кнопки «удалить» у пультов
+        st.put("btConf", kv.getOrDefault("BT_CONF", ""));   // uniq-строки: пульты-«призраки» bt.conf без бонда
         String btPlayer = parseBtPlayer(kv.getOrDefault("BT_CONF", ""));
         if (!btPlayer.isEmpty()) st.put("btPlayer", btPlayer);
         // ПРАВИЛО ВЛАДЕЛЬЦА: пульт лайта рулит LMS-плеером его КОМНАТЫ (привязка
@@ -708,7 +754,8 @@ public class PageStations {
         return "<td title='" + title + "'><span style='color:#888'>—</span></td>";
     }
 
-    /** Ячейка пульта: статус (▶ работает/● установлен/—) + кнопка «Подключить пульт» (bt-connect). */
+    /** Ячейка пульта: статус (▶ работает/● установлен/—), список пультов с кнопкой
+     *  «удалить» у каждого (бонды + «призраки» bt.conf) и «Подключить пульт» (bt-connect). */
     private static String btCell(JSONObject st, String ip) {
         JSONObject services = st.optJSONObject("services");
         StringBuilder sb = new StringBuilder("<td title='BT-пульт'>");
@@ -718,14 +765,19 @@ public class PageStations {
             JSONObject s = services.optJSONObject("bt");
             boolean inst = s != null && s.optBoolean("inst", false);
             boolean run = s != null && s.optBoolean("run", false);
-            String names = st.optString("btNames", "").replaceAll(",", ", ").trim();
-            if (names.isEmpty()) names = st.optString("btRemotes", "0") + " шт";
             if (run)
-                sb.append("<span style='color:green'>▶ ").append(escape(names)).append("</span><br>").append(svcForm(ip, "bt", "off", "Выкл"));
+                sb.append("<span style='color:green'>▶ работает</span><br>").append(svcForm(ip, "bt", "off", "Выкл"));
             else if (inst)
                 sb.append("<span style='color:#b8860b'>● установлен</span><br>").append(svcForm(ip, "bt", "on", "Вкл"));
             else
                 sb.append("<span style='color:#888'>—</span>");
+        }
+        for (Map.Entry<String, String> e : remotesOf(st).entrySet()) {
+            String mac = e.getKey();
+            String name = e.getValue();
+            sb.append("<br>")
+                    .append(name.isEmpty() || "?".equals(name) ? "<code>" + escape(mac) + "</code>" : escape(name))
+                    .append(' ').append(btRemoveForm(ip, mac, name));
         }
         sb.append("<br>")
           .append("<form method='POST' action='/form' style='display:inline'>")
@@ -734,6 +786,38 @@ public class PageStations {
           .append("<button type='submit' style='font-size:x-small'>Подключить пульт</button></form>");
         sb.append("</td>");
         return sb.toString();
+    }
+
+    /** Пульты станции для кнопок «удалить»: MAC (нижний регистр) → имя.
+     *  Бонды (живые пульты, имя из info) + uniq-строки bt.conf (могут быть «призраками»
+     *  без бонда — их тоже можно вычистить). Пусто = статус не запрашивался или пультов нет. */
+    private static Map<String, String> remotesOf(JSONObject st) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String e : st.optString("btBonds", "").split(",")) {
+            String t = e.trim();
+            int sp = t.indexOf(' ');
+            String mac = sp < 0 ? t : t.substring(0, sp);
+            if (!mac.matches("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")) continue;
+            out.put(mac.toLowerCase(), sp < 0 ? "" : t.substring(sp + 1).trim());
+        }
+        for (String line : st.optString("btConf", "").split("\\|")) {
+            String[] w = line.trim().split("\\s+");
+            if (w.length >= 1 && w[0].matches("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"))
+                out.putIfAbsent(w[0].toLowerCase(), "");
+        }
+        return out;
+    }
+
+    /** Кнопка «удалить» у пульта: action station_bt_remove (ip+mac), с подтверждением. */
+    private static String btRemoveForm(String ip, String mac, String name) {
+        String label = name == null || name.isEmpty() || "?".equals(name) ? mac : name;
+        return "<form method='POST' action='/form' style='display:inline'>"
+                + "<input type='hidden' name='action' value='station_bt_remove'>"
+                + "<input type='hidden' name='station_ip' value='" + escape(ip) + "'>"
+                + "<input type='hidden' name='station_mac' value='" + escape(mac) + "'>"
+                + "<button type='submit' style='font-size:x-small'"
+                + " onclick=\"return confirm('Отвязать " + escape(label) + " от станции? (бонд + bt.conf + слушатель)')\">"
+                + "удалить</button></form>";
     }
 
     private static String svcForm(String ip, String service, String state, String label) {
