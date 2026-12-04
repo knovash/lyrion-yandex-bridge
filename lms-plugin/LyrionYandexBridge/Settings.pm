@@ -246,8 +246,16 @@ sub _serverStatus {
 		}
 	}
 
-	# режим голоса и cookies Алисы
-	$srv{'voicemode'} = (_propGet('VOICE_TOGGLE_SAY_ALICE') // 'true') eq 'false' ? 'piper' : 'alice';
+	# режим голоса и cookies Алисы: 4 режима (legacy SAY_ALICE → *_to_alice)
+	{
+		my $ve = _propGet('VOICE_STRING_VOICE_ENGINE') // '';
+		if ($ve eq '' || $ve !~ /^(alice_to_alice|piper_to_alice|alice_to_lms|piper_to_lms)$/) {
+			$ve = (_propGet('VOICE_TOGGLE_SAY_ALICE') // 'true') eq 'false' ? 'piper_to_alice' : 'alice_to_alice';
+		}
+		$srv{'voicemode'} = $ve;
+	}
+	my $ttskey = _propGet('VOICE_STRING_YANDEX_API_KEY') // '---';
+	$srv{'ttskey'} = $ttskey ne '---' ? $ttskey : '';
 	my $ck = _propGet('VOICE_STRING_YA_COOKIES') // '';
 	$srv{'cookies'} = ($ck ne '' && $ck ne '---')
 		? '<span style="color:green">set</span>'
@@ -328,14 +336,25 @@ sub handler {
 		}
 	}
 
-	# Режим голоса уведомлений (alice|piper): пишем VOICE_TOGGLE_SAY_ALICE
-	# в settings_voice.properties и перезапускаем клиента (читает файл при старте)
+	# Режим голоса уведомлений — 4 режима (alice_to_alice|piper_to_alice|
+	# alice_to_lms|piper_to_lms): пишем VOICE_STRING_VOICE_ENGINE (+SpeechKit
+	# ключ) и перезапускаем клиента. Legacy: старые значения alice/piper
+	# маппятся в *_to_alice.
 	if ($paramRef->{'saveSettings'} && defined $paramRef->{'lybvoice'}) {
-		my $new = $paramRef->{'lybvoice'} eq 'piper' ? 'false' : 'true';
-		my $cur = _propGet('VOICE_TOGGLE_SAY_ALICE') // 'true';
-		if ($new ne $cur) {
-			_propSet('VOICE_TOGGLE_SAY_ALICE' => $new);
-			$log->info("voice engine switched to $paramRef->{'lybvoice'} — restarting client");
+		my $new = $paramRef->{'lybvoice'};
+		$new = 'piper_to_alice' if $new eq 'piper';
+		$new = 'alice_to_alice' if $new eq 'alice';
+		my $cur = _propGet('VOICE_STRING_VOICE_ENGINE') // '';
+		# legacy: движок не задан — выводим из SAY_ALICE
+		if ($cur eq '') {
+			$cur = (_propGet('VOICE_TOGGLE_SAY_ALICE') // 'true') eq 'false' ? 'piper_to_alice' : 'alice_to_alice';
+		}
+		my $key = $paramRef->{'lybttskey'};
+		$key = '---' unless defined $key && $key =~ /\S/;
+		if ($new ne $cur || ($key ne (_propGet('VOICE_STRING_YANDEX_API_KEY') // '---'))) {
+			_propSet('VOICE_STRING_VOICE_ENGINE' => $new);
+			_propSet('VOICE_STRING_YANDEX_API_KEY' => $key);
+			$log->info("voice engine switched to $new (ttskey " . ($key ne '---' ? 'set' : 'empty') . ") — restarting client");
 			Plugins::LyrionYandexBridge::ClientProcess->stop;
 			Plugins::LyrionYandexBridge::ClientProcess->start;
 		}

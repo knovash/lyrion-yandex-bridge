@@ -127,7 +127,14 @@ public class SettingsVoice extends SettingsBase {
         // v1.16: СКРЫТО — управляется на отдельной странице /ya_cookies
         // («Настройки cookies для голосовых уведомлений»: вставка/парсер/вход
         // по коду с телефона) — тут не дублируем.
-        VOICE_STRING_YA_COOKIES("---", "Яндекс cookies для голоса Алисы (Session_id=...; yandexuid=...)", true);
+        VOICE_STRING_YA_COOKIES("---", "Яндекс cookies для голоса Алисы (Session_id=...; yandexuid=...)", true),
+        // v1.16(2): режим голоса уведомлений — 4 варианта (страница плагина):
+        // alice_to_alice | piper_to_alice | alice_to_lms | piper_to_lms.
+        // «» = legacy: derives от VOICE_TOGGLE_SAY_ALICE (совместимость).
+        VOICE_STRING_VOICE_ENGINE("", "Режим голоса: alice_to_alice|piper_to_alice|alice_to_lms|piper_to_lms", true),
+        // v1.16(2): SpeechKit API-ключ для режима alice_to_lms (восстановлен
+        // после утренней чистки — режим «Alice to LMS» платный TTS)
+        VOICE_STRING_YANDEX_API_KEY("---", "Yandex TTS API key (SpeechKit, свой)", true);
 
         public final String description;
         public volatile String value;

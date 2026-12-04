@@ -1254,17 +1254,29 @@ public class Player {
         log.info(start);
         log.info("PLAYER: " + this.name + " TEXT: " + text + " TOGGLE: " + VOICE_TOGGLE_VOICE_TO_LMS.value);
         if (!VOICE_TOGGLE_VOICE_TO_LMS.value || text == null) return this;
+        // v1.16: TTS-движок уведомлений через LMS — локальный Piper (Google/Yandex API-движки выпилены)
+        String url = PiperTTS.textToVoiceFile(text);
+        return sayFile(url, PiperTTS.duration, restorePlaylist, restoreSync);
+    }
+
+    /**
+     * v1.16(2): озвучить ГОТОВЫЙ TTS-файл на плеере LMS — старая логика
+     * (сохранить плейлист → unsync → пауза → проиграть ответ → дождаться →
+     * восстановить плейлист/синк). БЕЗ гейта VOICE_TO_LMS — вызывается
+     * движком voice_say (режимы *_to_lms), который явно выбрал LMS.
+     */
+    public Player sayFile(String url, double fileDuration, Boolean restorePlaylist, Boolean restoreSync) {
+        log.info(start);
+        log.info("PLAYER: " + this.name + " SAYFILE: " + url + " dur=" + fileDuration);
+        if (url == null) return this;
         if (restorePlaylist) this.savePlaylistScript(); // сохранить плейлист перед уведомлением
         if (restoreSync && !restorePlaylist) this.saveSyncScript(); // сохранить только группу
         this.unsync();
         this.pause();
 
-        // v1.16: TTS-движок уведомлений через LMS — всегда локальный Piper
-        // (Google/Yandex API-движки и усиление громкости выпилены:
-        // громкость уведомления = текущая громкость плеера, как есть)
-        this.playFile(PiperTTS.textToVoiceFile(text)); // локальный синтез (без облака и ключей)
-        log.info("***** WAIT " + PiperTTS.duration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value);
-        this.waitMilSeconds((int) (PiperTTS.duration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value));
+        this.playFile(url); // файл уже синтезирован (Piper wav / SpeechKit mp3)
+        log.info("***** WAIT " + fileDuration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value);
+        this.waitMilSeconds((int) (fileDuration * 1000 + VOICE_VALUE_DELAY_AFTER_NOTIFICATION.value));
         waitForPlaybackCompletion(this, VOICE_VALUE_WAIT_FOR_NOTIFICATION_COMPLITED.value);
         log.info("***** WAIT FINISH");
 

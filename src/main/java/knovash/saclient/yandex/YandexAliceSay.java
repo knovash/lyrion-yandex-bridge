@@ -2,13 +2,17 @@ package knovash.saclient.yandex;
 
 import knovash.saclient.http.HttpClientWrapper;
 import knovash.saclient.http.HttpResponseResult;
+import knovash.saclient.lms.Player;
 import lombok.extern.log4j.Log4j2;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static knovash.saclient.Main.lmsPlayers;
+import static knovash.saclient.web.SettingsVoice.KeyString.VOICE_STRING_VOICE_ENGINE;
 import static knovash.saclient.web.SettingsVoice.KeyString.VOICE_STRING_YA_COOKIES;
 import static knovash.saclient.web.SettingsVoice.KeyToggle.VOICE_TOGGLE_SAY_ALICE;
 
@@ -35,7 +39,17 @@ public class YandexAliceSay {
     // точка входа /cmd?action=voice_say&alice=<device_id>&value=<текст>
     public static String voiceSay(String aliceId, String text) {
         if (text == null || text.isBlank()) return "ERROR пустой текст";
-        if (!VOICE_TOGGLE_SAY_ALICE.value) return piper(text);
+        // v1.16(2): движок голоса — 4 режима (страница плагина); «»=legacy от SAY_ALICE
+        switch (engine()) {
+            case "piper_to_alice":
+                return piper(text);
+            case "alice_to_lms":
+                return sayToLms(aliceId, text, false);
+            case "piper_to_lms":
+                return sayToLms(aliceId, text, true);
+            default:
+                break; // alice_to_alice: облачный сценарий на колонке (ниже)
+        }
         if (aliceId == null || aliceId.isBlank()) return "ERROR нет параметра alice";
         try {
             say(aliceId.toLowerCase().trim(), fix(text));
@@ -52,6 +66,58 @@ public class YandexAliceSay {
             }
             return "ERROR AliceSay: " + e.getMessage();
         }
+    }
+
+    /** v1.16(2): актуальный движок голоса ("" → legacy: SAY_ALICE ? alice_to_alice : piper_to_alice). */
+    static String engine() {
+        String e = VOICE_STRING_VOICE_ENGINE.value == null ? "" : VOICE_STRING_VOICE_ENGINE.value.trim();
+        if (e.isEmpty()) return VOICE_TOGGLE_SAY_ALICE.value ? "alice_to_alice" : "piper_to_alice";
+        return e;
+    }
+
+    /**
+     * v1.16(2): режимы *_to_lms — синтез файла (Piper wav / SpeechKit mp3)
+     * и озвучивание на плеере LMS комнаты устройства: старая логика
+     * (пауза → сохранить плейлист → ответ → восстановить → продолжить).
+     * Асинхронно — HTTP-ответ уходит сразу, плеер говорит в фоне.
+     */
+    private static String sayToLms(String aliceId, String text, boolean usePiper) {
+        Player player = playerByAliceId(aliceId);
+        if (player == null) return "ERROR плеер LMS для устройства не найден (alice=" + aliceId + ")";
+        CompletableFuture.runAsync(() -> {
+            String url;
+            double dur;
+            if (usePiper) {
+                url = PiperTTS.textToVoiceFile(text);
+                dur = PiperTTS.duration;
+            } else {
+                url = YandexTTS.textToVoiceFile(text);
+                dur = YandexTTS.duration;
+            }
+            if (url == null) {
+                log.error("VOICE TO LMS: синтез не удался (piper=" + usePiper + ")");
+                return;
+            }
+            player.sayFile(url, dur, true, true);
+            log.info("VOICE TO LMS ok: player=" + player.name + " piper=" + usePiper + " text=" + text);
+        });
+        return "LMS ok (" + (usePiper ? "piper" : "speechkit") + " -> " + player.name + ")";
+    }
+
+    /** Плеер LMS по УДЯ-устройству: aliceId → YandexInfo.device → room → playerByRoom. */
+    private static Player playerByAliceId(String aliceId) {
+        if (aliceId == null || aliceId.isBlank()) return null;
+        try {
+            String id = aliceId.toLowerCase().trim();
+            for (var dv : knovash.saclient.yandex.Yandex.yandexInfo.devices) {
+                if (dv != null && id.equals(dv.id)) {
+                    return lmsPlayers.playerByRoom(dv.room);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("playerByAliceId: " + e.getMessage());
+        }
+        return null;
     }
 
     private static String piper(String text) {
