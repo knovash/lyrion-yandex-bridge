@@ -32,6 +32,11 @@
 - Передача голосовых и звуковых уведомлений на колонки LMS: 4 режима — Alice/Piper на станцию или на плеер LMS (выбирается на странице плагина; Piper — локальный по умолчанию, SpeechKit — со своим API-ключом)
 - Репитер пульта для увеличения расстояния — **TODO**: скрипты пока в [squeeze-alice](https://github.com/knovash/squeeze-alice)
 
+## Демо
+
+[![Демо](https://img.youtube.com/vi/7zP7-Al9WCw/0.jpg)](https://youtu.be/7zP7-Al9WCw?si=TIpPCCj_daXs7Nlg)
+
+[![Демо](https://img.youtube.com/vi/mM2D7ikBXmQ/0.jpg)](https://youtu.be/mM2D7ikBXmQ?si=ehmiZDi3inpkVDNo)
 
 ## Голосовое управление устройством УДЯ «музыка»
 
